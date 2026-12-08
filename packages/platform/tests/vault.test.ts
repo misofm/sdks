@@ -94,8 +94,6 @@ test("invokeWithAdminCap supports direct caps without custody commands", () => {
   const result = invokeWithAdminCap(tx, direct, {
     target: `${ACTION}::sample::act`, arguments: [tx.object(B)], adminCapIndex: 1,
   });
-  // `TransactionObjectArgument` also admits an `AsyncTransactionThunk` variant
-  // (no `$kind`) that `invokeWithAdminCap` never actually returns.
   expect((result as { $kind: string }).$kind).toBe("Result");
   expect(labels(tx)).toEqual(["sample::act"]);
 });
@@ -220,9 +218,6 @@ test("pool construction targets the Action and returns an unshared pool", () => 
     typeArguments: [COMPOSITION_SHARE, SUI],
     arguments: [pool],
   });
-  // `TransactionObjectArgument` also admits an `AsyncTransactionThunk` variant
-  // (no `$kind`) that a synchronous builder like `newCompositionRoyaltyPool`
-  // never actually returns; narrow for the test assertion only.
   expect((pool as { $kind: string }).$kind).toBe("Result");
   expect(labels(tx)).toEqual([
     "vault::borrow_as_admin", "composition_royalty_pool::new_pool", "vault::put_back",
@@ -309,8 +304,6 @@ test("routed-stake sharing consumes the configured value through the routed-stak
 });
 
 test("no caller-chosen-amount redemption exists on chain or in the SDK", () => {
-  // misofm/audit#1: `redeem_and_distribute(value)` / `redeem_and_deposit(value)`
-  // were removed from the Actions and plugins; only the redeem-all cranks remain.
   expect("redeemAndDistribute" in releaseDistributorContract).toBe(false);
   expect("redeemAndDistribute" in releasePluginContract).toBe(false);
   expect("redeemAndDeposit" in compositionPoolContract).toBe(false);
@@ -350,8 +343,6 @@ test("settlement cranks are one redeem-all plugin call each, with the accumulato
   settleAndDistributeReleaseRevenue(tx, {
     vault: tx.object(A), releaseId: A, currencyType: SUI, pluginPackageId: PLUGIN,
   });
-  // No `balance::settled_funds_value` pre-read and no pure `value` input: the
-  // plugin reads the snapshot on chain, so a batch never aborts on a zero item.
   expect(labels(tx)).toEqual([
     "composition_royalty_pool_plugin::redeem_all_and_deposit",
     "recording_royalty_pool_plugin::redeem_all_and_deposit",
@@ -392,10 +383,6 @@ test("pool redeem-all cranks honor an explicit accumulator root and object argum
   expect(rootInputOf(tx, "composition_royalty_pool_plugin")?.objectId).toBe(normalizeSuiObjectId(VAULT));
   expect(rootInputOf(tx, "recording_royalty_pool_plugin")?.objectId).toBe(normalizeSuiObjectId(VAULT));
 });
-
-// ── `getVaultAdminCap` / `resolveReceivingCoins` (B4/B9, misofm/sdks#35 ────
-// verification): these two reads had no test coverage at all before this
-// stage (flagged in docs/CONVERSION.md's stage 2/3 deviations).
 
 function run<A, E>(objects: FakeObject[], effect: Effect.Effect<A, E, Sui>): Promise<A> {
   return Effect.runPromise(Effect.provide(effect, layerTest({ objects }), { local: true }));

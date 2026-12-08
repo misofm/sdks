@@ -60,8 +60,6 @@ const failedResult = (digest: string) => ({
   },
 });
 
-// ── buildTx ──────────────────────────────────────────────────────────────────
-
 test("buildTx runs sync and async thunks against one fresh Transaction", async () => {
   const seen: boolean[] = [];
   const tx = await Effect.runPromise(
@@ -79,8 +77,6 @@ test("buildTx runs sync and async thunks against one fresh Transaction", async (
   expect(tx).toBeInstanceOf(Transaction);
   expect(seen).toEqual([true, true]);
 });
-
-// ── signAndExecute ───────────────────────────────────────────────────────────
 
 test("signAndExecute submits, waits, and normalizes a successful transaction", async () => {
   const calls: string[] = [];
@@ -148,8 +144,6 @@ test("execThunks builds from thunks then signs and executes in one call", async 
 
   expect(result.digest).toBe("digest-thunked");
 });
-
-// ── object-change extractors (pure) ─────────────────────────────────────────
 
 const okResult = toExecResult(successResult("digest-ok") as unknown as Parameters<typeof toExecResult>[0]);
 

@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Drift gate: serialize each retained event with an independent local BCS layout, then
-// parse it through the public camelCase parser and assert every mapped field.
-// Distinct values make field-order and field-name mistakes visible.
-
 import { describe, expect, test } from "bun:test";
 
 import { Effect } from "effect";
@@ -205,7 +201,6 @@ describe("the Event overload's module::name suffix check", () => {
       packageId: ObjectId.make(packageA),
       module: "recording",
       sender: SuiAddress.make(id(0x03)),
-      // Same bytes, but the tag names a different event entirely.
       eventType: `${packageA}::recording::RecordingPublishedEvent`,
       bcs: bytes,
     };

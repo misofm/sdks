@@ -1,19 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Generate bindings without writing `package_summaries/` into sibling Move
- * source worktrees. `sui move summary` receives each source path but writes its
- * result into a unique temporary directory; @mysten/codegen then reads only
- * that copied summary and writes the tracked bindings under each tree's
- * `src/contracts` (see `outputs` in `sui-codegen.config.ts`).
- *
- * Every tree is a closed world: before generating, directories the config no
- * longer names are pruned; after generating, any directory the config did not
- * predict fails the run, because it means a `@local-pkg/<name>` label drifted
- * from the Move package's real name.
- */
-
 import {
   copyFileSync,
   mkdtempSync,
@@ -39,7 +26,6 @@ const temporaryRoot = mkdtempSync(join(tmpdir(), "miso-sdk-codegen-"));
 const trees = Object.keys(config.outputs) as GeneratedTree[];
 const outputDir = (tree: GeneratedTree) => resolve(process.cwd(), config.outputs[tree]);
 
-/** Keep generated output clean even when a generator template emits ` * ` lines. */
 function normalizeGeneratedFiles(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const entryPath = join(directory, entry.name);

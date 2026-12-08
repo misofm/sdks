@@ -1,14 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Core PartyOS transaction builders. Every builder returns a `Recipe`
-// fragment — `(tx: Transaction) => void`, sui-effect's `docs/extensions.md`
-// §4 — that *appends* commands to a caller-owned Transaction, so flows
-// compose with other extensions' fragments and submit once. Package ids are
-// taken in params (the `Partyos` service binds them under `partyos.tx.*`;
-// see ./Partyos.ts). Calls into the party package go through the generated
-// typed call fns (party.*).
-
 import type { Recipe } from "@unconfirmed/sui-effect";
 import * as party from "./contracts/partyos/party.ts";
 
@@ -20,14 +12,11 @@ import * as party from "./contracts/partyos/party.ts";
 export type TxThunk = Recipe;
 
 export interface CreatePartyParams {
-  /** Human-readable party name (not verified; app-layer verifies). */
   name: string;
-  /** Address that receives the PartyAdminCap. */
   recipient: string;
   partyPackageId: string;
 }
 
-/** Creates an individual party, shares it, and transfers its admin cap to `recipient`. */
 export function createIndividualParty(params: CreatePartyParams): Recipe {
   return (tx) => {
     const kind = tx.add(party.newIndividualKind({ package: params.partyPackageId }));
@@ -37,7 +26,6 @@ export function createIndividualParty(params: CreatePartyParams): Recipe {
   };
 }
 
-/** Creates a group party (empty member set), shares it, transfers its admin cap. */
 export function createGroupParty(params: CreatePartyParams): Recipe {
   return (tx) => {
     const kind = tx.add(party.newGroupKind({ package: params.partyPackageId }));
@@ -47,19 +35,13 @@ export function createGroupParty(params: CreatePartyParams): Recipe {
   };
 }
 
-// === Group membership: invite / accept / decline / revoke / leave / evict ===
-// Membership is consent-based: the group admin invites, the member accepts with
-// its OWN admin cap. `member`/`group`/`*Cap` params are all object ids.
-
 export interface InvitePartyParams {
   groupId: string;
   groupCapId: string;
-  /** The individual party (shared object id) to invite. */
   memberId: string;
   partyPackageId: string;
 }
 
-/** Invites an individual party to a group (gated by the group's admin cap). */
 export function inviteParty(params: InvitePartyParams): Recipe {
   return (tx) => {
     tx.add(party.inviteParty({
@@ -72,12 +54,10 @@ export function inviteParty(params: InvitePartyParams): Recipe {
 export interface AcceptInviteParams {
   groupId: string;
   memberId: string;
-  /** The member party's admin cap id (proves consent). */
   memberCapId: string;
   partyPackageId: string;
 }
 
-/** Accepts a pending invite, joining the member to the group (member's cap). */
 export function acceptInvite(params: AcceptInviteParams): Recipe {
   return (tx) => {
     tx.add(party.acceptInvite({
@@ -89,13 +69,11 @@ export function acceptInvite(params: AcceptInviteParams): Recipe {
 
 export interface DeclineInviteParams {
   groupId: string;
-  /** The invited individual party (shared object id). */
   memberId: string;
   memberCapId: string;
   partyPackageId: string;
 }
 
-/** Declines a pending invite (member's cap). */
 export function declineInvite(params: DeclineInviteParams): Recipe {
   return (tx) => {
     tx.add(party.declineInvite({
@@ -107,13 +85,11 @@ export function declineInvite(params: DeclineInviteParams): Recipe {
 
 export interface RevokeInviteParams {
   groupId: string;
-  /** The invited individual party (shared object id). */
   memberId: string;
   groupCapId: string;
   partyPackageId: string;
 }
 
-/** Revokes a pending invite (group's admin cap). */
 export function revokeInvite(params: RevokeInviteParams): Recipe {
   return (tx) => {
     tx.add(party.revokeInvite({
@@ -130,7 +106,6 @@ export interface LeaveGroupParams {
   partyPackageId: string;
 }
 
-/** Leaves a group, authorized by the member's own admin cap. */
 export function leaveGroup(params: LeaveGroupParams): Recipe {
   return (tx) => {
     tx.add(party.leave({
@@ -147,7 +122,6 @@ export interface RemoveMemberParams {
   partyPackageId: string;
 }
 
-/** Evicts a member from a group (group's admin cap); scrubs the member's record too. */
 export function removeMember(params: RemoveMemberParams): Recipe {
   return (tx) => {
     tx.add(party.removeMember({
@@ -164,7 +138,6 @@ export interface SetNameParams {
   partyPackageId: string;
 }
 
-/** Sets the party's human-readable name. */
 export function setName(params: SetNameParams): Recipe {
   return (tx) => {
     tx.add(party.setName({

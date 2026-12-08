@@ -12,10 +12,6 @@ export * from "./extensions/genres.ts";
 export * from "./extensions/ctas.ts";
 export * from "./extensions/links.ts";
 
-// === Party core — owned by `@misofm/partyos` ===
-// Re-exported here so `@misofm/platform/party` remains a one-stop import for
-// Party work. The Party object model (identity, admin caps, group membership)
-// itself lives in `@misofm/partyos`; this package only owns the extensions.
 export {
   createIndividualParty,
   createGroupParty,

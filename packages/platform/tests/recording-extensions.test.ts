@@ -140,7 +140,6 @@ test("builds an engine session with stems sorted by digest", () => {
   ]);
   expect(calls[3]!.package).toBe(ENGINE_SESSION_PACKAGE);
   expect(calls[3]!.typeArguments).toEqual([RECORDING_SHARE, COMPOSITION_SHARE]);
-  // The zero digest sorts first: its stem's blob (1n) is built before 2n.
   const inputs = tx.getData().inputs.map((input) =>
     input.$kind === "Pure" ? Buffer.from(input.Pure.bytes, "base64").toString("hex") : null,
   );
@@ -245,8 +244,6 @@ test("batches unique master fields into blob ids and omits absent recordings", a
       version: 1n,
       content: masterContent(RECORDING_ONE),
     },
-    // No FakeObject for RECORDING_TWO's field: sui.getObjects reports it
-    // ObjectNotFound, and the soft read (readSoftFields) drops it.
   ];
 
   const { result, calls } = await runScripted(
@@ -261,8 +258,6 @@ test("batches unique master fields into blob ids and omits absent recordings", a
     ],
   ]);
 });
-
-// ── Streaming transcode and batched engine-session reads ────────────────────
 
 import * as streamingTranscodeContract from "../src/contracts/recording_streaming_transcode/recording_streaming_transcode.ts";
 import {

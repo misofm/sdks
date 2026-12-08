@@ -135,14 +135,6 @@ describe("getOwnedRecords", () => {
 });
 
 describe("getBalance", () => {
-  // `getCoinMetadata` has no `FakeScript` field (sui-effect's in-memory `SuiCore`
-  // does not script it) — see the "Skill and library feedback" note in this
-  // stage's final report. A minimal hand-built `ClientWithCoreApi` stub wrapped
-  // with `SuiCore.layerFromClient` under `Sui.layerNoDepsPinned` (never reads
-  // the chain identifier, so no network round trip to fake either) is the
-  // sui-effect-sanctioned replacement for the predecessor's `SuiClient.layer`
-  // stub — see sui-effect's migration table ("SuiClient.layer(client)" ->
-  // "SuiCore.layerFromClient(client) under Sui.layerNoDeps").
   function stubClient(
     getBalanceImpl: (args: { owner: string; coinType: string }) => Promise<unknown>,
     getCoinMetadataImpl: (args: { coinType: string }) => Promise<unknown>,
@@ -210,15 +202,8 @@ describe("getBalance", () => {
 
 describe("getWorkByCap: B1 (misofm/sdks#35 verification) — typed failure, not a crash, when Vault is unconfigured", () => {
   test("a real object that isn't a direct admin cap type fails OperationsUnavailableError, not ObjectUnavailable/null", async () => {
-    // `protocol.vault: null` (no current or legacy Vault package id) — the
-    // one field `MisoConfig` can carry as absent since the B1 fix stopped
-    // `configFromDeployment` from throwing for this shape.
     const config: MisoConfig = { ...misoConfig("testnet"), protocol: { ...misoConfig("testnet").protocol, vault: null } };
     const capId = `0x${"9a".repeat(32)}`;
-    // A real object, but not a Composition/Recording/ReleaseAdminCap type —
-    // so every direct classification falls through and `getWorkByCap` must
-    // decide whether it could be a VAULTED admin cap, which needs the
-    // now-missing Vault package id.
     const object: FakeObject = { objectId: capId, type: "0x2::coin::Coin<0x2::sui::SUI>", version: 1n, content: new Uint8Array() };
 
     const error = await Effect.runPromise(

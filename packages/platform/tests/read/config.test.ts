@@ -67,13 +67,6 @@ describe("misoConfig", () => {
     expect(config.graphqlUrl).toContain("mainnet");
   });
 
-  // B1, misofm/sdks#35 verification: a deployment with no current or legacy
-  // Vault package id must not make `configFromDeployment` throw — it is
-  // called unconditionally from `Miso.ts`'s `assemble()` (at layer build
-  // time, for every `Miso` construction), so a plain throw there would take
-  // down `Miso.layer`/`layerTest` entirely rather than leaving the two
-  // `read/wallet.ts` members that actually need this field (`getOwnedWorks`,
-  // `getWorkByCap`) to fail typed on their own.
   test("has no current or legacy Vault package id: constructs fine, protocol.vault is null", () => {
     const deployment = getMisoPlatformDeployment("testnet");
     const withoutVault = { ...deployment, operations: { status: "unavailable" as const, reason: "test fixture" } };

@@ -5,7 +5,6 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { encodeMinatoDistribution } from "../src/minato-codec.ts";
 import { disperseShares } from "../src/transactions.ts";
 
-// Independent golden bytes from Minato's documented codec v1.
 test("Minato golden run encoding preserves sorted address/amount pairs", () => {
   const input = [{ address: "0x3", value: 128 }, { address: "0x2", value: 1 }, { address: "0x1", value: 1 }];
   expect(encodeMinatoDistribution(input)).toEqual({

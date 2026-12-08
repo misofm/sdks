@@ -30,8 +30,6 @@ test("warmTrack fetches the master playlist, rendition playlist, init, and N seg
   }) as typeof fetch;
 
   const promise = Effect.runPromise(warmTrack(BASE, QUILT, { segments: 2, rendition: "aac-256", fetch: fetchImpl }));
-  // All five fetches (master, playlist, init, 2 segments) must have been
-  // issued synchronously, before any resolves.
   expect(calls).toHaveLength(5);
   expect(resolved).toBe(0);
   await promise;
@@ -64,7 +62,7 @@ test("warmTrack requests cors/omit mode and drains every body", async () => {
 
   await Effect.runPromise(warmTrack(BASE, QUILT, { segments: 1, fetch: wrapped }));
 
-  expect(drained).toBe(4); // master playlist + rendition playlist + init + 1 segment
+  expect(drained).toBe(4);
   for (const init of seenInit) {
     expect(init.mode).toBe("cors");
     expect(init.credentials).toBe("omit");
@@ -115,7 +113,6 @@ test("warmTrack aborts every in-flight fetch when its fiber is interrupted", asy
   }) as unknown as typeof fetch;
 
   const fiber = Effect.runFork(warmTrack(BASE, QUILT, { segments: 1, fetch: fetchImpl }));
-  // Let the fetches start before interrupting.
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(started).toHaveLength(4);
 

@@ -19,9 +19,6 @@ import {
 } from "@misofm/musicos";
 import { ObjectId, Sui, SuiGraphQL, SuiSchema, type DecodeError, type GraphQLUnavailable, type TransportError } from "@unconfirmed/sui-effect";
 
-// `getWorkAddressesByShareTypes` (GraphQL type discovery) is owned by
-// `@misofm/musicos` now — re-exported here so existing platform imports keep
-// working.
 export { getWorkAddressesByShareTypes };
 export type { WorkAddressesByShareType, WorkShareTypes };
 
@@ -81,20 +78,12 @@ function mapReleaseObject(id: string, d: Parsed) {
   };
 }
 
-/** Decode a Release object's raw BCS content into the public `Release` type. */
 export function parseReleaseObject(id: string, content: Uint8Array): Effect.Effect<Release, DecodeError> {
   return SuiSchema.decode(SuiSchema.bcs(contracts.release.Release), content, { objectId: ObjectId.make(id) }).pipe(
     Effect.map((raw) => mapReleaseObject(id, raw as Parsed)),
   );
 }
 
-/**
- * Builds `Musicos.layer({ deployment: { packageId } })`, provides it, and
- * hands back the effect it wraps — see `catalog.ts`'s `withMusicos` for the
- * same idiom (kept file-local rather than shared, since each of these
- * standalone functions is a transitional non-facade consumer in its own
- * right; see `docs/CONVERSION-STATUS.md`).
- */
 function withMusicos<A, E>(
   packageId: string,
   effect: (musicos: MusicosService) => Effect.Effect<A, E, Sui>,
@@ -105,7 +94,6 @@ function withMusicos<A, E>(
   }).pipe(Effect.provide(Musicos.layer({ deployment: { packageId } })));
 }
 
-/** Fetch and parse heterogeneous works through one chunked `sui.getObjects`. */
 export const getWorksByIds = Effect.fn("getWorksByIds")(function* (
   ids: WorkIds,
 ): Effect.fn.Return<WorksById, DecodeError | TransportError, Sui> {
@@ -145,7 +133,6 @@ export const getWorksByIds = Effect.fn("getWorksByIds")(function* (
   return out;
 });
 
-/** Resolve recording titles through each recording's canonical composition type. */
 export const getRecordingTitles = Effect.fn("getRecordingTitles")(function* (
   recordingIds: readonly string[],
   misoPackageId: string,

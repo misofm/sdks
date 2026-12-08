@@ -7,11 +7,8 @@ const [runtime, tarballArgument, ...extraTarballs] = process.argv.slice(2);
 if ((runtime !== "node" && runtime !== "bun") || tarballArgument === undefined)
   process.exit(64);
 const tarball = resolve(tarballArgument);
-// Sibling workspace tarballs (the @misofm/streaming contract) so the install
-// never reaches the registry for an unpublished version.
 const extras = extraTarballs.map((path) => resolve(path));
 
-/** Read `name` out of a tarball's package/package.json without extracting it to disk. */
 async function tarballPackageName(path) {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -19,8 +16,6 @@ async function tarballPackageName(path) {
   return JSON.parse(stdout).name;
 }
 const directory = await mkdtemp(join(tmpdir(), `transcoding-${runtime}-`));
-// Sibling workspace tarballs are pinned through overrides so neither runtime
-// resolves an unpublished version of a workspace dependency from the registry.
 const overrides = Object.fromEntries(
   await Promise.all(
     extras.map(async (path) => {
@@ -50,8 +45,6 @@ const run = (file, args) =>
   });
 
 if (runtime === "node") {
-  // npm refuses an override that is also a direct dependency, so the sibling
-  // tarballs reach npm only through `overrides`.
   await run("npm", [
     "install",
     "--strict-peer-deps",

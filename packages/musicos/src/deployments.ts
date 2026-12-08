@@ -5,43 +5,22 @@ import { Effect } from "effect";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { MusicosDeploymentInvalid } from "./errors.ts";
 
-/** Sui networks for which this SDK may bundle a verified deployment. */
 export type MisoNetwork = "mainnet" | "testnet";
 
-/**
- * The single independently published package required by this SDK surface:
- * the `musicos` object-model package (modules composition, recording,
- * release, track).
- *
- * This name is a stable deployment-manifest key, not a Move module name. Its
- * value is never inferred from a source label or a previous publish.
- */
 const CANONICAL_MISO_PACKAGE_NAMES = ["musicos"] as const;
 
-/** Public immutable copy; validation always uses the private canonical tuple. */
 export const MISO_PACKAGE_NAMES = Object.freeze([
   ...CANONICAL_MISO_PACKAGE_NAMES,
 ]) as readonly [...typeof CANONICAL_MISO_PACKAGE_NAMES];
 
 export type MisoPackageName = (typeof CANONICAL_MISO_PACKAGE_NAMES)[number];
 
-/**
- * Exact package address from one compatible publish.
- *
- * A complete manifest is intentional: a caller cannot accidentally combine
- * generated bindings for a fresh ABI with a stale package ID. Fill this only
- * from the verified immutable `admin-cli` publish record after the
- * dependency-ordered release is complete.
- */
 export type MisoDeployment = Readonly<Record<MisoPackageName, string>>;
 
-/** A minimal core-only deployment: just the package id `Musicos.layer` needs. */
 export interface MisoProtocolDeployment {
-  /** The published `musicos` package used for calls, types, and derived IDs. */
   readonly packageId: string;
 }
 
-/** Validate and freeze a core-only package binding at a client boundary. */
 export function normalizeMisoProtocolDeployment(
   deployment: unknown,
 ): MisoProtocolDeployment {
@@ -66,7 +45,6 @@ export function normalizeMisoProtocolDeployment(
   return Object.freeze({ packageId });
 }
 
-/** Verified immutable deployments bundled with this SDK release. */
 export const MISO_DEPLOYMENTS = Object.freeze({
   mainnet: Object.freeze({
     musicos: "0x4c5c399d34fc60c34acd5008db032c213c04f76b9c07444e52b1133d5d006728",
@@ -84,7 +62,6 @@ export const MISO_DEPLOYMENTS = Object.freeze({
  */
 export const MISO_PROTOCOL_DEPLOYMENTS = MISO_DEPLOYMENTS;
 
-/** Resolve a verified full manifest, failing closed for unbundled networks. */
 export function getMisoDeployment(network: string): MisoDeployment {
   const deployment = (
     MISO_DEPLOYMENTS as Partial<Record<string, MisoDeployment>>
@@ -98,24 +75,18 @@ export function getMisoDeployment(network: string): MisoDeployment {
   return normalizeMisoDeployment(deployment);
 }
 
-/** Extract the core package identity from a complete deployment manifest. */
 export function protocolDeployment(
   deployment: MisoDeployment,
 ): MisoProtocolDeployment {
   return normalizeMisoProtocolDeployment({ packageId: normalizeMisoDeployment(deployment).musicos });
 }
 
-/** Resolve the core package identity only, for a bundled network. */
 export function getMisoProtocolDeployment(
   network: string,
 ): MisoProtocolDeployment {
   return protocolDeployment(getMisoDeployment(network));
 }
 
-/**
- * Validates an explicit manifest before any Move target is constructed. This is
- * useful at configuration boundaries such as environment-file loading.
- */
 export function assertMisoDeployment(
   deployment: unknown,
 ): asserts deployment is MisoDeployment {
@@ -162,7 +133,6 @@ export function assertMisoDeployment(
   }
 }
 
-/** Validate and snapshot an untrusted manifest so later caller mutation is inert. */
 export function normalizeMisoDeployment(deployment: unknown): MisoDeployment {
   assertMisoDeployment(deployment);
   return Object.freeze(
@@ -170,12 +140,6 @@ export function normalizeMisoDeployment(deployment: unknown): MisoDeployment {
   ) as MisoDeployment;
 }
 
-/**
- * Effect-returning form of {@link assertMisoDeployment} + {@link normalizeMisoDeployment}, for
- * configuration boundaries that are already composing `Effect` programs (e.g. loading a
- * deployment manifest from a config service). Synchronous and pure — validation is not I/O — so
- * both this and the throwing form are fine; use whichever fits the call site.
- */
 export function validateMisoDeployment(deployment: unknown): Effect.Effect<MisoDeployment, MusicosDeploymentInvalid> {
   return Effect.try({
     try: () => normalizeMisoDeployment(deployment),

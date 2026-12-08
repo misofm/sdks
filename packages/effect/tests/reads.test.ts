@@ -16,12 +16,10 @@ import {
 import { BcsDecodeError, ObjectNotFoundError, ObjectTypeMismatchError, SuiRpcError } from "../src/errors.ts";
 import { SuiClient } from "../src/sui-client.ts";
 
-/** Builds a fake `ClientWithCoreApi` exposing only the `core` methods a test needs. */
 function fakeClient(core: Record<string, unknown>): ClientWithCoreApi {
   return { core } as unknown as ClientWithCoreApi;
 }
 
-/** Runs a `SuiClient`-requiring program against a fake client. */
 function run<A, E>(effect: Effect.Effect<A, E, SuiClient>, client: ClientWithCoreApi): Promise<A> {
   return Effect.runPromise(effect.pipe(Effect.provide(SuiClient.layer(client))));
 }
@@ -35,8 +33,6 @@ function entry(fieldId: string): SuiClientTypes.DynamicFieldEntry {
     valueType: "0x1::field::Value",
   };
 }
-
-// ── getObjectContent ─────────────────────────────────────────────────────────
 
 test("getObjectContent returns content, type, and version on success", async () => {
   const client = fakeClient({
@@ -76,8 +72,6 @@ test("getObjectContent fails with SuiRpcError for a transport/protocol rejection
   expect(err).toMatchObject({ _tag: "SuiRpcError", operation: "getObject" });
 });
 
-// ── getOptionalObjectContent ─────────────────────────────────────────────────
-
 test("getOptionalObjectContent resolves to None when the object is missing", async () => {
   const client = fakeClient({
     getObject: async () => {
@@ -102,8 +96,6 @@ test("getOptionalObjectContent resolves to Some when the object exists", async (
   expect(Option.isSome(result)).toBe(true);
   expect(Option.getOrThrow(result).type).toBe("0x1::foo::Bar");
 });
-
-// ── getObjectsContent ────────────────────────────────────────────────────────
 
 test("getObjectsContent omits ids that errored or have no content", async () => {
   const client = fakeClient({
@@ -134,8 +126,6 @@ test("getObjectsContent short-circuits with an empty map for an empty id list", 
   expect(result.size).toBe(0);
 });
 
-// ── listDynamicFields ────────────────────────────────────────────────────────
-
 test("listDynamicFields pages through the cursor until hasNextPage is false", async () => {
   const pages = [
     { dynamicFields: [entry("a")], hasNextPage: true, cursor: "c1" },
@@ -158,8 +148,6 @@ test("listDynamicFields pages through the cursor until hasNextPage is false", as
   expect(result.map((f) => f.fieldId)).toEqual(["a", "b", "c"]);
   expect(seenCursors).toEqual([null, "c1", "c2"]);
 });
-
-// ── decodeBcs ────────────────────────────────────────────────────────────────
 
 class Thing extends Schema.Class<Thing>("Thing")({ id: Schema.Number }) {}
 
@@ -194,8 +182,6 @@ test("decodeBcs fails with BcsDecodeError when the parsed value fails schema val
   expect(err).toBeInstanceOf(BcsDecodeError);
   expect(err._tag).toBe("BcsDecodeError");
 });
-
-// ── assertObjectType ─────────────────────────────────────────────────────────
 
 test("assertObjectType fails with ObjectTypeMismatchError on a mismatch", async () => {
   const err = await Effect.runPromise(assertObjectType("0x1", "TypeA", "TypeB").pipe(Effect.flip));

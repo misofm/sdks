@@ -20,8 +20,6 @@ export {
   RecordSalesUnavailableError,
 } from "./errors.ts";
 
-/** Every package address a platform deployment must supply, for canonical-id
- * and pairwise-distinctness validation in {@link assertMisoPlatformDeployment}. */
 const REQUIRED_PLATFORM_PACKAGE_KEYS = [
   "minato",
   "credit",
@@ -44,7 +42,6 @@ const REQUIRED_PLATFORM_PACKAGE_KEYS = [
   "languageCode",
 ] as const;
 
-/** Every first-party Party extension package (the PartyOS core lives in `@misofm/partyos`). */
 const REQUIRED_PARTY_PACKAGE_KEYS = [
   "partyCta",
   "partyGenre",
@@ -60,8 +57,6 @@ const REQUIRED_PARTY_PACKAGE_KEYS = [
   "languageCode",
 ] as const;
 
-/** Primary Record sales are unavailable on legacy deployments until both new
- * immutable packages have been freshly published and verified. */
 export type RecordSalesDeployment =
   | {
       readonly status: "unavailable";
@@ -109,12 +104,10 @@ export function requireRecordSalesDeployment(
   return deployment;
 }
 
-/** Vault custody and the exact Action/plugin ABI deployed alongside it. */
 export type OperationsDeployment =
   | {
       readonly status: "unavailable";
       readonly reason: string;
-      /** Historical identities are metadata only and are never executable ABIs. */
       readonly legacy?: {
         readonly vaultPackageId?: string;
         readonly vaultRegistryId?: string;
@@ -157,14 +150,6 @@ function canonicalObjectId(value: unknown): value is string {
   }
 }
 
-/**
- * Require one complete, non-aliased operations deployment.
- *
- * This validates only a complete canonical, pairwise-distinct structural set.
- * It cannot establish provenance for arbitrary caller-supplied custom IDs; the
- * caller owns that provenance. The bundled frozen map below is generated from
- * one verified immutable admin export.
- */
 export function requireOperationsDeployment(
   deployment: OperationsDeployment | undefined,
 ): AvailableOperationsDeployment {
@@ -221,13 +206,6 @@ export function requireOperationsDeployment(
   return deployment;
 }
 
-/**
- * The first-party Party EXTENSION packages (profile, media, roles, tags,
- * genres, CTAs, platform links). The Party object model core (`partyos`) is
- * owned by `@misofm/partyos` — see {@link MisoPlatformDeployment.partyos}.
- * Platform-internal: not re-exported by `@misofm/musicos`, which only ever
- * knew the object-model core.
- */
 export interface PartyExtensionsDeployment {
   readonly partyCta: string;
   readonly partyGenre: string;
@@ -239,43 +217,29 @@ export interface PartyExtensionsDeployment {
   readonly partyRoles: string;
   readonly partySocial: string;
   readonly partyTags: string;
-  /** `country_code` — dependency of `party_profile`. */
   readonly countryCode: string;
-  /** `language_code` — dependency of `party_profile` (and, via `packages`, `recording_language`). */
   readonly languageCode: string;
 }
 
-/** Complete on-chain identity used by the Miso platform SDK on one network. */
 export interface MisoPlatformDeployment {
-  /** Network name this immutable deployment set belongs to. */
   readonly network: MisoNetwork;
-  /** Full ledger genesis digest used to reject a mislabeled RPC endpoint. */
   readonly chainIdentifier: string;
-  /** The object-model deployment (`@misofm/musicos`) this platform build targets. */
   readonly protocol: MisoDeployment;
-  /** The Party object model deployment (`@misofm/partyos`) this platform build targets. */
   readonly partyos: PartyDeployment;
-  /** The first-party Party extension packages. */
   readonly party: PartyExtensionsDeployment;
   readonly recordSales: RecordSalesDeployment;
-  /** Fail-closed, structurally complete Vault/Action/plugin identity set. */
   readonly operations: OperationsDeployment;
   readonly packages: {
-    /** Self-attested audio metadata and bare Walrus blob ID, when published. */
     readonly audio?: string;
     readonly minato: string;
     readonly credit: string;
     readonly compositionCredits: string;
     readonly recordingCredits: string;
     readonly releaseCredits: string;
-    /** Base royalty-pool value library. */
     readonly royaltyPool: string;
-    /** Generic stake wrapper used by composition routed-stake operations. */
     readonly routedStake: string;
-    /** Cover-art value type used by the release cover extension. */
     readonly coverArt: string;
     readonly releaseCoverArt: string;
-    /** Curated Genre vocabulary package used by release_genre and recording_genre. */
     readonly genre: string;
     readonly releaseDescription: string;
     readonly releaseDspLink: string;
@@ -283,32 +247,18 @@ export interface MisoPlatformDeployment {
     readonly releaseKind: string;
     readonly recordingAdvisory: string;
     readonly recordingLanguage: string;
-    /** Ordered recording genre list (primary first). Optional until first published. */
     readonly recordingGenre?: string;
-    /** Compressed lyrics keyed by language. */
     readonly compositionLyrics?: string;
-    /** Self-attested Audio master extension (`recording_master`). */
     readonly recordingMaster?: string;
-    /** Exact Audio dependency of recordingMaster (a distinct immutable type identity). */
     readonly recordingMasterAudio?: string;
-    /** Complete Walrus Quilt containing the Recording's streaming transcodes. */
     readonly recordingStreamingTranscode?: string;
-    /**
-     * Miso Engine session: the Session V1 blob plus each stem's PCM digest and
-     * blob IDs. Optional so a deployment without the stems generation fails
-     * closed before signing.
-     */
     readonly recordingEngineSession?: string;
-    /** External `ori` package used by cover-art and streaming-transcode Walrus values. */
     readonly ori: string;
-    /** `country_code` — dependency of `party_profile`. */
     readonly countryCode: string;
-    /** `language_code` — dependency of `recording_language` (and, via `party`, `party_profile`). */
     readonly languageCode: string;
   };
   readonly objects: {
     readonly releaseRegistry: string;
-    /** Shared parent used to derive canonical Genre object ids. */
     readonly genreRegistry: string;
   };
   readonly legacy: {
@@ -316,13 +266,6 @@ export interface MisoPlatformDeployment {
   };
 }
 
-/**
- * Validates the `packages` and `party` package-id sets before any Move target
- * is constructed from them: every required id must be a canonical 32-byte Sui
- * package ID, and no two of them (nor the core `musicos` package) may collide.
- * Optional generation fields (`recordingGenre`, `recordingStreamingTranscode`,
- * `recordingEngineSession`) are validated only when present.
- */
 export function assertMisoPlatformDeployment(
   deployment: unknown,
 ): asserts deployment is MisoPlatformDeployment {
@@ -352,11 +295,6 @@ export function assertMisoPlatformDeployment(
   }
 
   const seenPackageIds = new Set<string>();
-  /** `dedupeOk` lets `party.countryCode`/`party.languageCode` intentionally
-   * repeat `packages.countryCode`/`packages.languageCode` — both sections
-   * point the same shared dependency package at their own consumers — without
-   * tripping the distinctness check meant to catch a genuinely misconfigured
-   * manifest. */
   const checkCanonical = (field: string, packageId: unknown, dedupeOk = false) => {
     if (typeof packageId !== "string") {
       throw new MisoPlatformDeploymentInvalidError({
@@ -394,8 +332,6 @@ export function assertMisoPlatformDeployment(
   if (packages.audio !== undefined) checkCanonical("packages.audio", packages.audio);
   checkCanonical("partyos.partyos", partyos.partyos);
   for (const key of REQUIRED_PARTY_PACKAGE_KEYS) {
-    // `country_code`/`language_code` are shared dependency packages, deliberately
-    // repeated from `packages.*` above rather than distinct party-only ids.
     checkCanonical(`party.${key}`, party[key], key === "countryCode" || key === "languageCode");
   }
   if (party.countryCode !== packages.countryCode) {
@@ -412,7 +348,6 @@ export function assertMisoPlatformDeployment(
   }
 }
 
-/** Validate and snapshot an untrusted manifest so later caller mutation is inert. */
 export function normalizeMisoPlatformDeployment(
   deployment: unknown,
 ): MisoPlatformDeployment {
@@ -420,12 +355,6 @@ export function normalizeMisoPlatformDeployment(
   return immutableSnapshot(deployment);
 }
 
-/**
- * Platform deployments bundled with this SDK release.
- *
- * IDs come only from verified immutable deployment output.
- * Consumers may still pass an explicit complete deployment for custom networks.
- */
 export const MISO_PLATFORM_DEPLOYMENTS = immutableSnapshot({
   mainnet: {
     "network": "mainnet",
@@ -587,7 +516,6 @@ export const MISO_PLATFORM_DEPLOYMENTS = immutableSnapshot({
   },
 } as const) satisfies Partial<Record<MisoNetwork, MisoPlatformDeployment>>;
 
-/** Resolve a bundled platform deployment, failing closed when it is unavailable. */
 export function getMisoPlatformDeployment(
   network: string,
 ): MisoPlatformDeployment {
@@ -603,7 +531,6 @@ export function getMisoPlatformDeployment(
   return deployment;
 }
 
-/** Effect-returning `assertMisoPlatformDeployment`: validation failure becomes a typed `MisoPlatformDeploymentInvalidError`. */
 export function validateMisoPlatformDeployment(
   deployment: unknown,
 ): Effect.Effect<MisoPlatformDeployment, MisoPlatformDeploymentInvalidError> {
@@ -616,24 +543,13 @@ export function validateMisoPlatformDeployment(
   });
 }
 
-/**
- * The platform deployment manifest as a service, so the deployment-aware
- * platform reads and PTB builders (notably {@link Genre.derive}, which needs
- * the genre registry + package ids) can declare it in `R` instead of taking it
- * as an explicit parameter. `MisoPlatformClient`/`misoPlatform()` provide this
- * layer internally; a bare read composed from `queries.ts` functions must
- * provide it explicitly, e.g.
- * `program.pipe(Effect.provide(PlatformDeployment.layer(deployment)))`.
- */
 export class PlatformDeployment extends Context.Service<PlatformDeployment, MisoPlatformDeployment>()(
   "@misofm/platform/PlatformDeployment",
 ) {
-  /** Provides a concrete, already-validated `MisoPlatformDeployment` as the service. */
   static layer(deployment: MisoPlatformDeployment): Layer.Layer<PlatformDeployment> {
     return Layer.succeed(PlatformDeployment, deployment);
   }
 
-  /** Resolves a bundled deployment for `network` and provides it as the service; fails closed for unknown networks. */
   static fromNetwork(network: string): Layer.Layer<PlatformDeployment> {
     return PlatformDeployment.layer(getMisoPlatformDeployment(network));
   }

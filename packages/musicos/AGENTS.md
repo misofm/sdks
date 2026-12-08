@@ -38,9 +38,8 @@ the musicos-specific addendum.
   `typeOrigin` option and uses `deployment.packageId` for both calls and
   codecs. This is deliberate, not an oversight: `deployments.ts`'s own
   contract is that every bundled and caller-supplied manifest names a
-  **verified immutable** publish (`MISO_DEPLOYMENTS`'s doc comment, and
-  `assertMisoDeployment`'s validation, both predate this conversion and are
-  unchanged by it) — the `musicos` package this SDK targets is never
+  **verified immutable** publish (`assertMisoDeployment`'s validation, which
+  predates this conversion and is unchanged by it) — the `musicos` package this SDK targets is never
   upgraded, so `packageId` and `typeOrigin` are the same value for the
   lifetime of every deployment this package can ever be given. Revisit this
   the day `musicos` itself gains an `UpgradeCap` a deployment might name a
@@ -65,8 +64,7 @@ the musicos-specific addendum.
   never be forced to provide one just to build the service. This is an
   amendment to misofm/sdks#34 made after scoping — the issue's own "Removed"
   section says these move to platform; they did not. If you find yourself
-  re-reading the issue text on this point, trust this file and
-  `src/queries.ts`'s own comment over the issue.
+  re-reading the issue text on this point, trust this file over the issue.
 - **`src/contracts/**` is generated.** Never hand-edit; regenerate with
   `bun run codegen` at the repo root and `bun run codegen:check` must show
   no diff. `src/contracts.ts` (no trailing slash) is a **hand-written**

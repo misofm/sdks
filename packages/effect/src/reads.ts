@@ -1,13 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The shared read primitives every `@misofm/*` package's queries are built
-// from. Every primitive requires the `SuiClient` service instead of taking a
-// client parameter, and every not-found path is classified into a typed
-// `ObjectNotFoundError` rather than a bare thrown error — see `isNotFound`
-// below, ported from the transport-sniffing heuristic each package used to
-// hand-roll.
-
 import { Effect, Option, Schema, Stream } from "effect";
 import type { SuiClientTypes } from "@mysten/sui/client";
 
@@ -51,9 +44,7 @@ export interface BcsParser<T> {
  * expectedType })` instead — see the migration table in this package's README.
  */
 export interface DecodeBcsContext {
-  /** Fully-qualified Move type (or domain type name) being decoded. */
   readonly type: string;
-  /** Object id being decoded, when decoding a specific object's content. */
   readonly objectId?: string;
 }
 
@@ -176,32 +167,10 @@ export const assertObjectType = Effect.fn("assertObjectType")(function* (
   }
 });
 
-// ── Private ──────────────────────────────────────────────────────────────────
-
-/** Classifies a Core API rejection: a missing object becomes `ObjectNotFoundError`, anything else `SuiRpcError`. */
 function classifyObjectError(objectId: string, operation: string, cause: unknown): ObjectNotFoundError | SuiRpcError {
   return isNotFound(cause) ? new ObjectNotFoundError({ objectId }) : new SuiRpcError({ operation, cause });
 }
 
-/**
- * True when `e` is a "this object does not exist" error from any of the Sui
- * client transports. Matches, in order of preference:
- *
- *   1. Structured `ObjectError.code` values thrown by the JSON-RPC core client
- *      (`notExists`, `deleted`, `dynamicFieldNotFound`) and the GraphQL core
- *      client (`notFound`). The class itself is not exported by `@mysten/sui`,
- *      so we duck-type on `code`.
- *   2. The message shapes those clients (and the gRPC core client, which wraps
- *      the server's per-object status message in a plain `Error`) produce:
- *      "Object 0x… does not exist" / "Object 0x… not found" / "Object 0x… has
- *      been deleted" / "Dynamic field not found for object 0x…" / "No object
- *      found for id 0x…".
- *
- * Transport/protocol errors must NOT match: every message pattern requires
- * object-ish context ("object" / "dynamic field"), so e.g. a JSON-RPC
- * "Method not found" or a gRPC "peer not found" is never treated as a missing
- * object and is reported as a `SuiRpcError` instead.
- */
 function isNotFound(e: unknown): boolean {
   if (typeof e === "object" && e !== null && "code" in e) {
     const code = (e as { code: unknown }).code;

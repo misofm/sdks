@@ -1,20 +1,9 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Walrus blob id conversions.
- *
- * On chain a blob id is a `u256` (BCS little-endian). Off chain it is the
- * unpadded base64url encoding of those same 32 little-endian bytes, which is
- * also its key in a `miso-sources` staging bucket and its path on an
- * aggregator. Both directions here are canonical: a value that does not
- * round-trip byte for byte is rejected.
- */
-
 const ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/** Parse a `bigint` or decimal string as an exact `u256`. */
 export function walrusU256(label: string, value: bigint | string): bigint {
   let parsed: bigint;
   try {
@@ -28,7 +17,6 @@ export function walrusU256(label: string, value: bigint | string): bigint {
   return parsed;
 }
 
-/** The base64url Walrus blob id for an on-chain `u256` blob id. */
 export function walrusBlobIdFromU256(value: bigint | string): string {
   let remaining = walrusU256("Walrus blob id", value);
   const bytes = new Uint8Array(32);
@@ -39,7 +27,6 @@ export function walrusBlobIdFromU256(value: bigint | string): string {
   return bytesToBase64Url(bytes);
 }
 
-/** The on-chain `u256` for a base64url Walrus blob id (43 characters). */
 export function walrusBlobIdToU256(blobId: string): bigint {
   const bytes = base64UrlToBytes(blobId);
   if (bytes.length !== 32) {
@@ -52,7 +39,6 @@ export function walrusBlobIdToU256(blobId: string): bigint {
   return value;
 }
 
-/** Unpadded base64url. */
 export function bytesToBase64Url(bytes: Uint8Array): string {
   let output = "";
   for (let index = 0; index < bytes.length; index += 3) {
@@ -69,7 +55,6 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
   return output;
 }
 
-/** Strict inverse of {@link bytesToBase64Url}: no padding, no stray bits. */
 export function base64UrlToBytes(value: string): Uint8Array {
   if (
     typeof value !== "string" ||

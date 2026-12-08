@@ -19,8 +19,6 @@ const MEMBER_ADMIN_CAP_ID = address("07");
 const CREATOR = address("08");
 const ACCEPTED_BY = address("09");
 
-// These schemas intentionally duplicate the Move field lists locally. They
-// are the wire-layout oracle for the generated PartyOS codecs under test.
 const partyCreatedWire = bcs.struct("PartyCreatedEventFixture", {
   party_id: bcs.Address,
   admin_cap_id: bcs.Address,

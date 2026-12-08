@@ -1,14 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// Address-scoped reads: what a wallet owns, administers, and can spend.
-//
-// None of this is cacheable at a shared edge — every answer is different per
-// address — but it belongs here anyway, because the VALUE of a single read layer
-// is the response shape, not just the cache. The studio catalog's three-transport
-// dance (owned caps over gRPC → share types over GraphQL → work contents over
-// gRPC) is exactly the sort of thing that should exist once in the SDK rather
-// than be reimplemented by every browser, Worker, server, or native client.
 
 import { normalizeStructTag, normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 import { Effect, Option, Result, Stream } from "effect";
@@ -56,19 +47,8 @@ import type {
 } from "./types.ts";
 import { getRecordingTitles, getWorkAddressesByShareTypes, getWorksByIds } from "./works.ts";
 
-/**
- * Page cap on the owned-objects scan, so a wallet holding a huge unrelated object
- * set can't spin forever. 50/page × 20 = 1000 objects — far beyond any realistic
- * library.
- */
 const MAX_OWNED_OBJECTS = 1000;
 
-/**
- * Builds `Musicos.layer({ deployment: { packageId } })` / `Partyos.layer({
- * deployment })`, provides it, and hands back the effect it wraps — see
- * `../catalog.ts`'s `withMusicos` for the same idiom (kept file-local; see
- * `docs/CONVERSION-STATUS.md`).
- */
 function withMusicos<A, E>(
   packageId: string,
   effect: (musicos: MusicosService) => Effect.Effect<A, E, Sui>,
@@ -146,7 +126,6 @@ function classifyWorkAdminCapType(type: string, misoPackageId: string): WorkAdmi
   return null;
 }
 
-/** @internal Exact nested-type classifier used by the vault-aware catalog read. */
 export function classifyVaultedWorkAdminCapType(
   type: string,
   vaultPackageId: string,
@@ -172,13 +151,6 @@ export function classifyVaultedWorkAdminCapType(
     : null;
 }
 
-// ── Records ──────────────────────────────────────────────────────────────────
-
-/**
- * A wallet record is trusted only when it is the exact, non-generic Record type
- * from the configured package. Checking the parsed tag (rather than a prefix or
- * suffix) rejects retired namespaces and legacy/arbitrary generic wrappers.
- */
 function isCanonicalRecordType(
   type: string,
   recordPackageId: string,
@@ -201,12 +173,6 @@ function isCanonicalRecordType(
   return true;
 }
 
-/**
- * The records `owner` holds. Ownership is DIRECT — a record is an address-owned
- * `<record>::record::Record` with no pressing/license/receipt intermediary.
- * The server-side type filter and exact local check deliberately exclude records
- * from any retired package namespace.
- */
 export const getOwnedRecords = Effect.fn("getOwnedRecords")(function* (
   owner: string,
   config: MisoConfig,
@@ -246,14 +212,6 @@ export const getOwnedRecords = Effect.fn("getOwnedRecords")(function* (
   return out;
 });
 
-// ── Parties ──────────────────────────────────────────────────────────────────
-
-/**
- * The parties `owner` administers. A wallet "owns" a party iff it holds the
- * party's `PartyAdminCap`, so this is one owned-objects listing filtered to the
- * cap type plus a name resolve. Caps are transferable, which is why this is
- * authoritative in a way that remembering created parties client-side is not.
- */
 export const getOwnedParties = Effect.fn("getOwnedParties")(function* (
   owner: string,
   config: MisoConfig,
@@ -261,8 +219,6 @@ export const getOwnedParties = Effect.fn("getOwnedParties")(function* (
   const sui = yield* Sui;
   const capType = StructTag.make(`${config.partyos.partyos}::party::PartyAdminCap`);
 
-  // One page of 50 caps is plenty for launch-scale artists; paginate if labels
-  // ever start hitting the cap.
   const objects = yield* Stream.runCollect(sui.streamOwnedObjects(SuiAddress.make(normalizeSuiAddress(owner)), { type: capType }).pipe(Stream.take(50)));
 
   const caps = objects.flatMap((obj) => {
@@ -287,14 +243,6 @@ export const getOwnedParties = Effect.fn("getOwnedParties")(function* (
   });
 });
 
-/**
- * Pending group invitations for every individual party the wallet administers.
- *
- * The Party module maintains a member-side pending-membership index, so this
- * reads only the wallet's controlled parties — never a global event scan. Group
- * names are resolved in one batch so the API can render an inbox without extra
- * browser reads.
- */
 export const getPendingMemberships = Effect.fn("getPendingMemberships")(function* (
   owner: string,
   config: MisoConfig,
@@ -327,14 +275,6 @@ export const getPendingMemberships = Effect.fn("getPendingMemberships")(function
   );
 });
 
-// ── Works (studio catalog) ───────────────────────────────────────────────────
-
-/**
- * Owned generic admin caps. The bare type filter matches every instantiation of
- * `CompositionAdminCap<T>` / `RecordingAdminCap<T>`; the share type `T` is
- * parsed back out of each instance's type tag, because the cap does not store
- * the work's id — only its share type.
- */
 const ownedGenericCaps = Effect.fn("ownedGenericCaps")(function* (
   owner: string,
   capType: string,
@@ -351,11 +291,6 @@ const ownedGenericCaps = Effect.fn("ownedGenericCaps")(function* (
   return caps;
 });
 
-/**
- * Discover owner-held VaultAdminCaps whose wrapped capability administers a
- * catalog work. PressingAdminCap is deliberately ignored: Catalog is a work
- * surface (composition / recording / release), not a sale-management surface.
- */
 const ownedVaultedWorkCaps = Effect.fn("ownedVaultedWorkCaps")(function* (
   owner: string,
   config: MisoConfig,
@@ -364,11 +299,6 @@ const ownedVaultedWorkCaps = Effect.fn("ownedVaultedWorkCaps")(function* (
   TransportError | OperationsUnavailableError,
   Sui
 > {
-  // No current Vault package id: this deployment cannot safely decode
-  // vaulted works, so the caller (`getOwnedWorks`) fails typed
-  // rather than silently reporting only the direct caps (B1, misofm/sdks#35
-  // verification — `MisoConfig` itself always constructs; this is the one
-  // member that actually needs the missing field).
   if (config.protocol.vault === null) {
     return yield* new OperationsUnavailableError({ reason: "no current Vault package id is configured for this deployment" });
   }
@@ -398,23 +328,16 @@ const ownedVaultedWorkCaps = Effect.fn("ownedVaultedWorkCaps")(function* (
         out.releases.push({ id: object.id, vaultId });
       }
     } catch {
-      // A malformed object under the configured vault namespace is not usable
-      // authority and should not hide otherwise valid catalog entries.
     }
   }
   return out;
 });
 
-/** Read the ReleaseAdminCap wrapped by each shared release vault. */
 const resolveVaultedReleaseCaps = Effect.fn("resolveVaultedReleaseCaps")(function* (
   caps: readonly VaultedReleaseCap[],
   config: MisoConfig,
 ): Effect.fn.Return<{ id: string; releaseId: string }[], TransportError | OperationsUnavailableError, Sui> {
   if (caps.length === 0) return [];
-  // Every caller only reaches here with a non-empty `caps` after already
-  // establishing `config.protocol.vault` is configured (`ownedVaultedWorkCaps`,
-  // `getWorkByCap`'s own guard below) — this is a defensive typed failure,
-  // not an expected path, so an interpolated `null` can never reach `vaultType`.
   if (config.protocol.vault === null) {
     return yield* new OperationsUnavailableError({ reason: "no current Vault package id is configured for this deployment" });
   }
@@ -432,8 +355,6 @@ const resolveVaultedReleaseCaps = Effect.fn("resolveVaultedReleaseCaps")(functio
       const releaseId = vault.vaulted_cap?.value?.release_id;
       if (releaseId) releasesByVault.set(caps[index]!.vaultId, releaseId);
     } catch {
-      // Batch catalog discovery is best-effort per authority, matching the
-      // existing direct-cap path's treatment of unreadable work objects.
     }
   });
   return caps.flatMap((cap) => {
@@ -442,16 +363,6 @@ const resolveVaultedReleaseCaps = Effect.fn("resolveVaultedReleaseCaps")(functio
   });
 });
 
-/**
- * Every work the wallet administers, keyed by its ADMIN CAP id (the studio
- * catalog's routing unit — caps are what control means here).
- *
- * Three transports, one answer: direct or vaulted cap discovery is Core; one aliased GraphQL
- * request maps every share type to its work address (Core cannot ask "which
- * object has type X"); one Core batch loads all the work contents. Releases skip
- * the GraphQL hop entirely — `ReleaseAdminCap` is not generic and carries
- * `release_id` directly.
- */
 export const getOwnedWorks = Effect.fn("getOwnedWorks")(function* (
   owner: string,
   config: MisoConfig,
@@ -514,7 +425,6 @@ export const getOwnedWorks = Effect.fn("getOwnedWorks")(function* (
   return [...comps, ...recs, ...rels];
 });
 
-/** Classify a direct or vaulted cap by its on-chain type, then resolve its work. */
 export const getWorkByCap = Effect.fn("getWorkByCap")(function* (
   capId: string,
   config: MisoConfig,
@@ -569,7 +479,6 @@ export const getWorkByCap = Effect.fn("getWorkByCap")(function* (
   }
 
   if (direct?.kind === "release") {
-    // `ReleaseAdminCap`'s BCS carries `release_id` directly — no `json` include needed.
     const { release_id: releaseId } = networkContracts.release.ReleaseAdminCap.parse(content);
     const r = yield* withMusicos(miso, (musicos) => musicos.getReleaseById(ObjectId.make(releaseId)));
     return {
@@ -583,17 +492,11 @@ export const getWorkByCap = Effect.fn("getWorkByCap")(function* (
     };
   }
 
-  // Every direct classification above already fell through: this cap can
-  // only be a legitimate work authority if it is a vaulted one, which
-  // requires the deployment's Vault package id (B1, misofm/sdks#35
-  // verification) — fail typed rather than misreport "no such work".
   if (config.protocol.vault === null) {
     return yield* new OperationsUnavailableError({ reason: "no current Vault package id is configured for this deployment" });
   }
   const vaulted = classifyVaultedWorkAdminCapType(type, config.protocol.vault, miso);
   if (!vaulted) {
-    // A real object, but not a supported work authority — "no such work",
-    // not a transport failure. PressingAdminCap intentionally lands here.
     return null;
   }
   const { vault_id: vaultId } = vaultContract.VaultAdminCap.parse(content);
@@ -638,21 +541,6 @@ export const getWorkByCap = Effect.fn("getWorkByCap")(function* (
   };
 });
 
-// ── Balance ──────────────────────────────────────────────────────────────────
-
-/**
- * A wallet's balance in one currency. Keep the aggregate and both Sui storage
- * classes: callers using a `FundsWithdrawal` must never mistake coin-object
- * value for immediately withdrawable address balance.
- *
- * TODO(stage 2/3): the predecessor cached `getCoinMetadata` per (transport
- * client, coin type) in a module-level `WeakMap`. This standalone function has
- * no layer to hold an `Effect.cachedWithTTL`-backed cache in (the issue's own
- * target design for this); dropped rather than reintroducing a module-level
- * cache keyed on a raw client object, which `Sui`'s per-call service instance
- * makes awkward to key by. Revisit once this becomes a `Miso.read.getBalance`
- * service member with a layer to hold the cache.
- */
 export const getBalance = Effect.fn("getBalance")(function* (
   address: string,
   config: MisoConfig,
@@ -679,8 +567,6 @@ export const getBalance = Effect.fn("getBalance")(function* (
   };
 });
 
-// ── Ownership ────────────────────────────────────────────────────────────────
-
 function isAddressOwner(owner: unknown, address: string): boolean {
   const o = owner as { $kind?: string; AddressOwner?: string } | undefined;
   return (
@@ -688,15 +574,6 @@ function isAddressOwner(owner: unknown, address: string): boolean {
   );
 }
 
-/**
- * Whether `address` controls a party — i.e. holds its `PartyAdminCap`. The cap is
- * a DERIVED object of the party, so this is one `getObject` on a computed id, no
- * search. The chain enforces writes regardless; this drives the UI and hands back
- * the cap id that owner-gated writes need.
- *
- * A failed read means "can't confirm", which resolves to `false` — the editor
- * stays hidden rather than being offered and then rejected on submit.
- */
 export const ownsParty = Effect.fn("ownsParty")(function* (
   address: string,
   partyId: string,
@@ -711,12 +588,6 @@ export const ownsParty = Effect.fn("ownsParty")(function* (
   return { address: normalizeSuiAddress(address), objectId: partyId, isOwner, capId: String(capId) };
 });
 
-/**
- * Whether `address` owns a record. Records are address-owned objects, so this is
- * one `getObject` and an owner compare. Presentation gating only — it decides
- * whether the Snapshots tab appears, and a non-owner has no snapshot content to
- * fetch regardless.
- */
 export const ownsRecord = Effect.fn("ownsRecord")(function* (
   address: string,
   recordId: string,

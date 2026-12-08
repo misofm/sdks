@@ -1,16 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Transaction building + execution + effect extraction (the Signer-parameter
-// pattern). Builders elsewhere only *append* to a caller-owned Transaction;
-// this module is where a transaction is actually built and submitted.
-// `signAndExecute` submits over the unified Core API, unwraps the
-// `{ $kind: "Transaction", Transaction }` envelope, waits for finality, and
-// returns changed objects, the objectId→type map, balance changes, and net gas
-// for downstream extraction. Everything here is transport-agnostic — it
-// requires only the `SuiClient` service, so gRPC / JSON-RPC / GraphQL clients
-// all work.
-
 import { Effect } from "effect";
 import { Transaction } from "@mysten/sui/transactions";
 import type { SuiClientTypes } from "@mysten/sui/client";
@@ -45,13 +35,9 @@ type FullInclude = typeof FULL_INCLUDE;
  */
 export interface ExecResult {
   digest: string;
-  /** Objects created/mutated/deleted by the transaction. */
   changedObjects: SuiClientTypes.ChangedObject[];
-  /** Map of changed objectId → fully-qualified type. */
   objectTypes: Record<string, string>;
-  /** Net coin balance deltas by address. */
   balanceChanges: SuiClientTypes.BalanceChange[];
-  /** Net gas cost in MIST (computation + storage − rebate). */
   gasUsed: number;
 }
 
@@ -145,8 +131,6 @@ export const execThunks = Effect.fn("execThunks")(function* (
   return yield* signAndExecute(signer, tx);
 });
 
-// ── Object-change extractors (pure) ─────────────────────────────────────────
-
 /**
  * The package id from the (single) newly-published package.
  *
@@ -235,9 +219,6 @@ export function balanceDelta(r: ExecResult, address: string, coinType: string): 
   return change?.amount ?? "0";
 }
 
-// ── Private ──────────────────────────────────────────────────────────────────
-
-/** The digest and top-level execution status of a `TransactionResult`, whichever `$kind` it is. */
 function statusOf(
   res: SuiClientTypes.TransactionResult<FullInclude>,
 ): { digest: string; status: SuiClientTypes.ExecutionStatus } {

@@ -4,7 +4,6 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { asU64, type U64Input } from "./vault.ts";
 
-/** Encode the deployed Minato v1 `disperse` ABI, using bigint throughout. */
 export function encodeMinatoDistribution(
   recipients: readonly { address: string; value: U64Input }[],
 ): { recipients: string[]; runs: number[] } {
@@ -26,8 +25,6 @@ export function encodeMinatoDistribution(
     : left.amount > right.amount ? 1
     : left.address < right.address ? -1 : left.address > right.address ? 1 : 0);
 
-  // Duplicate recipients remain valid, matching the on-chain contract. Sorting
-  // preserves each address/amount pair and does not mutate the caller's list.
   const groups: { amount: bigint; count: bigint }[] = [];
   for (const payout of payouts) {
     const last = groups.at(-1);

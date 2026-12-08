@@ -52,9 +52,13 @@ At the repo root:
 
 - `sui-codegen.config.ts` — the three generated trees' Move package inputs, and the source of
   truth for which package lands in `packages/musicos/src/contracts/`,
-  `packages/partyos/src/contracts/`, or `packages/platform/src/contracts/`. See the "Expected checkout layout" comment there for
-  where this repo expects its sibling Move package checkouts to live — do not restate that
-  layout elsewhere.
+  `packages/partyos/src/contracts/`, or `packages/platform/src/contracts/`. It expects the
+  sibling Move package checkouts to sit in the directory that directly contains `misofm/`
+  (defaults to two levels up from the config; override with `MISO_SDK_CODEGEN_SOURCE_ROOT`
+  for an isolated worktree), named by their GitHub repository names:
+  `misofm/{musicos, musicos-extensions, musicos-actions, partyos, partyos-extensions,
+  partyos-actions, royalty-pool, routed-stake, vault, vault-plugins, genre, cover-art,
+  record, record-shop, share, pay}`. Do not restate that layout elsewhere.
 - `scripts/codegen.ts` — the codegen runner that generates every tree.
 
 ## The object-model / platform boundary

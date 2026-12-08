@@ -1,25 +1,7 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Package-bound generated APIs for the platform layer: extensions, generic
- * royalty/routed-stake primitives, and Party. The object-model core (composition,
- * recording, release, track) has its own `MisoPackageBindings` in
- * `@misofm/musicos/packages` — this class covers everything else.
- *
- * `@mysten/codegen` intentionally emits `@local-pkg/*` source labels. This
- * adapter replaces those labels with the exact addresses from a complete
- * platform deployment manifest, so applications never have to hand-write a
- * Move target.
- */
-
 import { bindModulePackage } from "@misofm/musicos/packages";
-// The Party core's generated bindings live in `@misofm/partyos` now (this
-// package's own generated `partyos` tree is gone). Binding `call.party.core`/
-// `bcs.party.core` from partyos's curated barrel — rather than dropping them —
-// keeps this package's single `MisoPlatformPackageBindings` facade covering
-// every package a platform deployment addresses, core included, which is what
-// `packages.test.ts` exercises.
 import { party as partyCoreContracts } from "@misofm/partyos/contracts";
 import {
   normalizeMisoPlatformDeployment,
@@ -56,23 +38,16 @@ import * as partyRoles from "./contracts/party_roles/party_roles.ts";
 import * as partySocial from "./contracts/party_social/party_social.ts";
 import * as partyTags from "./contracts/party_tags/party_tags.ts";
 
-/** Generated modules mix BCS constants with transaction-builder functions. */
 type CodecModule<M extends object> = {
   [Key in keyof M as M[Key] extends (...args: never[]) => unknown ? never : Key]: M[Key];
 };
 
-/** BCS-only projection: never leak Move-call builders into the `bcs` namespace. */
 function codecsOnly<M extends object>(mod: M): CodecModule<M> {
   return Object.fromEntries(
     Object.entries(mod).filter(([, value]) => typeof value !== "function"),
   ) as CodecModule<M>;
 }
 
-/**
- * Public Move functions that return references. A PTB can borrow internally,
- * but a Move-call command result cannot carry a reference to a later command.
- * Keep them out of `call`; use object/dynamic-field BCS queries instead.
- */
 export const REF_RETURNING_CALLS = {
   audio: ["format", "pcmDigest"],
   compositionCredits: ["credits"],
@@ -80,24 +55,12 @@ export const REF_RETURNING_CALLS = {
   releaseCoverArt: ["cover"],
   releaseCredits: ["credits"],
   releaseDescription: ["description"],
-  // `new` is emitted as `_new`; its `&mut UID` parent credential cannot be
-  // constructed by a caller-side PTB, so only authority-package code may use it.
   royaltyPool: ["balance", "_new"],
   royaltyStake: ["balance", "getRegistration"],
-  // These lifecycle functions require a parent `&mut UID`, which cannot be a
-  // caller-provided PTB input. Only `share`, `sweep`, scalar reads and derives
-  // remain usable at this layer.
   routedStake: ["stake", "_new", "register", "unregister", "unstake", "restake"],
   partyProfile: ["profile"],
 } as const;
 
-/**
- * All platform generated functions and BCS codecs bound to one full, verified
- * deployment. The `call` namespaces construct only caller-owned PTB commands.
- * They neither set gas nor sign/execute. Query dynamic fields directly rather
- * than using a Move function whose return type is a reference: PTB command
- * outputs cannot carry references.
- */
 export class MisoPlatformPackageBindings {
   readonly deployment: MisoPlatformDeployment;
 
@@ -166,10 +129,6 @@ export class MisoPlatformPackageBindings {
         routedStake: bindModulePackage(routedStake, p.routedStake, REF_RETURNING_CALLS.routedStake),
       },
       party: {
-        // Party core: `@misofm/partyos`'s curated `contracts.party` barrel is
-        // already stripped of reference-returning calls (its own
-        // PARTY_REF_RETURNING_CALLS, the same set as REF_RETURNING_CALLS.party
-        // below), so no `unavailable` list is passed here.
         core: bindModulePackage(partyCoreContracts, partyosPkg),
         cta: bindModulePackage(partyCta, party_.partyCta),
         genre: bindModulePackage(partyGenre, party_.partyGenre),
@@ -185,7 +144,6 @@ export class MisoPlatformPackageBindings {
     };
   }
 
-  /** Generated BCS codecs, grouped with the same ownership boundary as `call`. */
   get bcs() {
     return {
       extensions: {
@@ -231,7 +189,6 @@ export class MisoPlatformPackageBindings {
   }
 }
 
-/** Construct complete platform package bindings from an explicit verified manifest. */
 export function misoPlatformPackages(
   deployment: MisoPlatformDeployment,
 ): MisoPlatformPackageBindings {

@@ -1,13 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The fragment composition this package's builders exist for: two of
-// `transactions.ts`'s recipe fragments composed into one `Transaction` and
-// submitted once with `Tx.run`, on the sui-effect harness. No `Musicos`
-// service is needed here — `createComposition` / `publishComposition` are
-// plain sync fragments, exactly as a consumer composes them with fragments
-// from other extensions in the same PTB.
-
 import { describe, expect, test } from "bun:test";
 import type { SuiClientTypes } from "@mysten/sui/client";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";

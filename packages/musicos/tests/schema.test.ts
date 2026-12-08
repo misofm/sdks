@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Every codec in `src/schema.ts`: decodes bytes a generated codec serialized
-// into the domain class the bridge composes it with, and rejects an
-// `objectBcs`-style envelope — bytes with a trailing byte the struct itself
-// would never produce — with `DecodeError`, via the bridge's re-serialize
-// length check (independent of any type-tag comparison).
-
 import { describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import { SuiSchema } from "@unconfirmed/sui-effect";
@@ -47,8 +41,6 @@ describe("object codecs", () => {
     const error = Effect.runSync(
       Effect.flip(
         SuiSchema.decode(schema.compositionContent(PKG), bytes, {
-          // A Recording, not a Composition: a real type mismatch, not merely a
-          // different instantiation of the same generic.
           actualType: `${PKG}::recording::Recording<${PKG}::a::A, ${PKG}::b::B>`,
         }),
       ),

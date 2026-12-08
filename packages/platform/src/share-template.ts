@@ -1,13 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Embedded share-currency bytecode template: the compiled `share` Move package
-// (deps 0x1/0x2, network-agnostic). `patchInitializer` stamps the INITIALIZER
-// address into a fresh copy before publish. Kept as a typed const rather than a
-// JSON asset so the SDK is self-contained — no file read, no path resolution, and
-// it bundles cleanly. Regenerate from the compiled package if the share module
-// changes.
-
 import type { PackageBytecode } from "./transactions.ts";
 
 export const SHARE_TEMPLATE: PackageBytecode = {

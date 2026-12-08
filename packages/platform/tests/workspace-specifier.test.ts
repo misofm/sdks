@@ -3,15 +3,6 @@
 
 import { expect, test } from "bun:test";
 
-// `npm pack` does NOT rewrite `workspace:*` (only `bun publish` does, and the
-// publish workflow deliberately uses `npm publish --provenance` — bun publish
-// does not produce provenance attestations). A `workspace:` specifier left in
-// `dependencies`/`peerDependencies` therefore ships to npm verbatim: installing
-// the tarball outside this workspace fails immediately (npm:
-// EUNSUPPORTEDPROTOCOL, bun: "Workspace dependency ... not found"). This test
-// asserts no publishable package in the workspace can carry that specifier
-// into a tarball, regardless of which package it is added to in the future.
-
 const workspaceSpecifierPattern = /^workspace:/;
 const monorepoRoot = `${import.meta.dir}/../../..`;
 

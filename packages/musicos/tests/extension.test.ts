@@ -1,9 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The derived Promise face, tested exactly the way a consumer writes it:
-// `client.$extend(musicos())` against the in-memory fake, no network.
-
 import { describe, expect, test } from "bun:test";
 import { bcs } from "@mysten/sui/bcs";
 import { Effect } from "effect";
@@ -54,11 +51,9 @@ describe("musicos(): the derived Promise face", () => {
     const fake = await Effect.runPromise(Effect.provide(SuiCoreFake, SuiCoreFake.layer(script)));
     const client = fake.client.$extend(musicos({ deployment: { packageId: PACKAGE_ID } }));
 
-    // An `Effect` member: a zero-argument method returning a Promise.
     const found = await client.musicos.getReleaseById(ObjectId.make(RELEASE_ID));
     expect(found.title).toBe("The Extension Face");
 
-    // A namespaced member (`view`), mapped recursively.
     const derived = await client.musicos.view.deriveTargetReleaseId({
       sender: SuiAddress.make(SENDER),
       recordingIds: [],
@@ -68,8 +63,6 @@ describe("musicos(): the derived Promise face", () => {
     });
     expect(String(derived)).toBe(TARGET_RELEASE_ID);
 
-    // A rejection is the same tagged error instance a Promise consumer can
-    // switch on `_tag` for.
     await expect(client.musicos.getReleaseById(ObjectId.make(MISSING_ID))).rejects.toMatchObject({
       _tag: "ObjectNotFound",
     });
@@ -83,21 +76,13 @@ describe("musicos(): synchronous members before and after $ready()", () => {
     const fake = await Effect.runPromise(Effect.provide(SuiCoreFake, SuiCoreFake.layer(script)));
     const client = fake.client.$extend(musicos({ deployment: { packageId: PACKAGE_ID } }));
 
-    // Before the runtime exists, the face does not yet know what a member
-    // *is*: both `packageId` (a leaf string) and `deployment` (a plain
-    // object, mapped as a namespace) come back as placeholder functions —
-    // not their real shapes, and not `undefined` either.
     expect(typeof client.musicos.packageId).toBe("function");
     expect(typeof client.musicos.deployment).toBe("function");
 
-    // Used as the string it is typed to be, the placeholder throws
-    // `ExtensionNotReady`, naming itself, instead of quietly returning
-    // something that is not a string.
     expect(() => String(client.musicos.packageId)).toThrow(ExtensionNotReady);
 
     await client.musicos.$ready();
 
-    // Real from here on: a plain string and a plain object, not functions.
     expect(typeof client.musicos.packageId).not.toBe("function");
     expect(String(client.musicos.packageId)).toBe(PACKAGE_ID);
     expect(client.musicos.deployment.packageId).toBe(PACKAGE_ID);

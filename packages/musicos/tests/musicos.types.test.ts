@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Type-level pins: every `MusicosService` member's error union and `R = never`,
-// checked with `satisfies` so a change to either fails this file to compile.
-// (This repository's `tsc --noEmit` covers `src/` only — see the package
-// README's testing note — so this file is verified whenever the whole
-// workspace, or this file directly, is typechecked with `tsc`.)
-
 import { test } from "bun:test";
 import type { Effect, Result } from "effect";
 import type {
@@ -30,12 +24,6 @@ test("MusicosService member signatures compile (a type-only file)", () => {});
 type ReadError = ObjectNotFound | ObjectDeleted | ObjectUnavailable | DecodeError | TransportError;
 type OwnedReadError = DecodeError | TransportError;
 
-// A single `satisfies` against the full interface: every member, its error
-// union, and `R = never` all in one place, so a widened union or a leaked
-// requirement fails to compile. `satisfies` is an expression operator, so
-// this pins a (never-called) function's typed local rather than a bare
-// `declare const` — bun's test runner strips types but still evaluates the
-// statement, and a `declare`d binding has no runtime value to reference.
 function pin() {
   const service = null as unknown as MusicosService;
   service satisfies {

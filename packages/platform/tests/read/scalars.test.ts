@@ -6,7 +6,6 @@ import { gte, int, ms, msOrNull, u64, u64OrNull } from "../../src/read/internal/
 
 describe("u64", () => {
   test("passes bigints through as decimal strings without precision loss", () => {
-    // Beyond Number.MAX_SAFE_INTEGER — the whole reason these are strings.
     expect(u64(18_446_744_073_709_551_615n)).toBe("18446744073709551615");
   });
 
@@ -71,7 +70,6 @@ describe("gte", () => {
     const bigMinusOne = "18446744073709551614";
     expect(gte(big, bigMinusOne)).toBe(true);
     expect(gte(bigMinusOne, big)).toBe(false);
-    // Both of these are the same f64; only BigInt comparison gets this right.
     expect(Number(big) >= Number(bigMinusOne)).toBe(true);
   });
 });

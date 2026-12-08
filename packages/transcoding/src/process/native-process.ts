@@ -15,11 +15,6 @@ export interface NativeProcessRequest {
   readonly stdoutLimitBytes?: number;
   readonly stderrLimitBytes?: number;
   readonly progressLimitBytes?: number;
-  /**
-   * Receives stdout while it is drained. The callback must be synchronous and
-   * must not retain the provided view. It is intended for bounded streaming
-   * validation such as scanning decoded PCM.
-   */
   readonly onStdoutChunk?: (chunk: Uint8Array) => void;
   readonly retainStdout?: boolean;
 }
@@ -40,13 +35,6 @@ export interface NativeProcessService {
   ) => Effect.Effect<NativeProcessResult, NativeProcessError>;
 }
 
-/**
- * Internal boundary for all native child-process behavior. Unstable Effect
- * process imports, if adopted in a future matching-version upgrade, belong in
- * this module and nowhere else in the package.
- *
- * @internal
- */
 export class NativeProcess extends Context.Service<
   NativeProcess,
   NativeProcessService

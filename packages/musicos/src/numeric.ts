@@ -1,7 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/** JSON-safe input for an unsigned Move integer. Decimal strings preserve exactness. */
 export type UnsignedInput = bigint | number | string;
 
 function unsigned(name: string, value: UnsignedInput, maximum: bigint): bigint {

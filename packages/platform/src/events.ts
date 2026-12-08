@@ -3,21 +3,6 @@ import * as compositionLyrics from "./contracts/composition_lyrics/composition_l
 import * as recordingMaster from "./contracts/recording_master/recording_master.ts";
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * BCS decoders for platform events. The registry intentionally preserves the
- * generated Move field names and nested layouts: this is the lossless event
- * boundary for indexers and consumers that may not share the SDK's domain
- * models. Core object-model events remain in `@misofm/musicos/events` and
- * `@misofm/partyos/events`.
- *
- * Phantom type arguments are represented by the generated codecs' structural
- * layouts and therefore require no BCS type arguments. As with every BCS
- * parser, callers must still filter by the full on-chain event type because a
- * byte decoder cannot validate a Move type identity. Vault parsers use the
- * renamed schema: `vaulted_cap_id` is the custodied object and `cap_id` is
- * VaultAdminCap. Historical Vault IDs must not select these current schemas.
- */
-
 import { decodeEvent } from "@misofm/musicos/events";
 import type { BcsParser } from "@misofm/musicos/queries";
 import type { BcsType } from "@mysten/sui/bcs";
@@ -63,11 +48,6 @@ function decoder<T>(codec: BcsParser<T>) {
   return (bytes: Uint8Array): T => decodeEvent(codec, bytes);
 }
 
-/**
- * Public decoder registry, grouped by package responsibility. Work and Party
- * extensions belong to platform because they are Miso's product choices; the
- * object model's own event registry is kept in its owning package.
- */
 export const platformEventParsers = {
   extensions: {
     compositionCredits: {
@@ -167,9 +147,6 @@ export const platformEventParsers = {
       mediaCleared: decoder(partyMedia.MediaClearedEvent),
     },
     partyPlatformLink: {
-      // The platform_link primitive is authoritative for party_music,
-      // party_social, and party_pro_link. These wrapper declarations remain
-      // exposed for bytes from historical releases and are marked legacy.
       legacy: {
         set: decoder(partyPlatformLink.LinkSetEvent),
         cleared: decoder(partyPlatformLink.LinkClearedEvent),
@@ -281,8 +258,6 @@ export const platformEventParsers = {
       fundsRedeemed: decoder(partyWallet.FundsRedeemedEvent),
     },
     pay: {
-      // Metadata is a real (non-phantom) generic in Move, so its BCS layout
-      // must be supplied by the caller. Target and Currency remain phantom.
       paymentSent: <Metadata extends BcsType<any>>(metadata: Metadata) =>
         decoder(misoPay.PaymentSentEvent(metadata)),
     },

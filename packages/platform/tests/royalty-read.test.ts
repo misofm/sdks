@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// `src/royalty.ts`'s three BCS reads (getRoyaltyPoolById/getRoyaltyStakeById/
-// getRoutedStakeById): converted in stage 2 (misofm/sdks#35) but left with
-// zero test coverage (flagged in docs/CONVERSION.md's stage 2/3 deviations —
-// their test file only ever covered the pure PTB builders). B4, misofm/sdks#35
-// verification: this file closes that gap.
-
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import type { Sui } from "@unconfirmed/sui-effect";

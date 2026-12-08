@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// First-party metadata attached to a protocol Release. The JSON/CLI release
-// intent aggregates these concerns, but every value is written by its own
-// independently deployed extension package.
-
 import { bcs } from "@mysten/sui/bcs";
 import { deriveDynamicFieldID } from "@mysten/sui/utils";
 import type {
@@ -41,7 +37,6 @@ export type SetReleaseKindParams = ReleaseExtensionTarget & {
   releaseKindPackageId: string;
 };
 
-/** Attach the release's self-declared kind (for example "EP" or "Mixtape"). */
 export function setReleaseKind(p: SetReleaseKindParams): Recipe {
   const bytes = new TextEncoder().encode(p.kind).length;
   if (bytes === 0) throw new Error("setReleaseKind: kind must not be empty");
@@ -68,7 +63,6 @@ const RELEASE_KIND_KEY_BYTES = releaseKind.ExtensionKey.serialize([
   false,
 ]).toBytes();
 
-/** Deterministic dynamic-field id for a Release's optional self-declared kind. */
 export function releaseKindFieldId(
   releaseId: string,
   releaseKindPackageId: string,
@@ -80,12 +74,10 @@ export function releaseKindFieldId(
   );
 }
 
-/** Parse the dynamic field storing `Option<String>` as its present string. */
 export function parseReleaseKindContent(content: Uint8Array): string {
   return ReleaseKindField.parse(content).value;
 }
 
-/** Read a Release's self-declared kind, or `null` when the extension is absent. */
 export const getReleaseKind = Effect.fn("getReleaseKind")(function* (
   releaseId: string,
   releaseKindPackageId: string,
@@ -104,7 +96,6 @@ const RELEASE_DESCRIPTION_KEY_BYTES = releaseDescription.ExtensionKey.serialize(
   false,
 ]).toBytes();
 
-/** Deterministic dynamic-field id for a Release's optional editorial description. */
 export function releaseDescriptionFieldId(
   releaseId: string,
   releaseDescriptionPackageId: string,
@@ -116,12 +107,10 @@ export function releaseDescriptionFieldId(
   );
 }
 
-/** Parse the dynamic field storing `String` description. */
 export function parseReleaseDescriptionContent(content: Uint8Array): string {
   return ReleaseDescriptionField.parse(content).value;
 }
 
-/** Read a Release's editorial description, or `null` when the extension is absent. */
 export const getReleaseDescription = Effect.fn("getReleaseDescription")(function* (
   releaseId: string,
   releaseDescriptionPackageId: string,
@@ -136,7 +125,6 @@ export type SetReleaseDescriptionParams = ReleaseExtensionTarget & {
   releaseDescriptionPackageId: string;
 };
 
-/** Attach the release's editorial description. */
 export function setReleaseDescription(p: SetReleaseDescriptionParams): Recipe {
   const bytes = new TextEncoder().encode(p.description).length;
   if (bytes === 0) {
@@ -248,7 +236,6 @@ export type SetReleaseDspLinksParams = ReleaseExtensionTarget & {
   releaseDspLinkPackageId: string;
 };
 
-/** Attach release-level and per-track DSP links. */
 export function setReleaseDspLinks(p: SetReleaseDspLinksParams): Recipe {
   return (tx) => {
     for (const link of p.releaseLinks ?? []) {

@@ -34,7 +34,6 @@ test("every configured package lands in exactly one tree", () => {
     const name = generatedDirectoryName(entry);
     expect(trees.filter((tree) => tree.has(name)).length).toBe(1);
   }
-  // Every package directory plus one `utils` per tree.
   expect(trees.reduce((total, tree) => total + tree.size, 0)).toBe(config.packages.length + trees.length);
 });
 

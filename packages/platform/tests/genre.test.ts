@@ -60,10 +60,6 @@ function inputAt(tx: Transaction, index: number) {
   };
 }
 
-// Pinned against the on-chain derivation (sui::derived_object::derive_address
-// via df::hash_type_and_key with the DerivedObjectKey wrapper), computed by a
-// genre unit test on sui 1.77.2: registry 0x3440…, package 0xcbbc…, name
-// "ELECTRONIC" → 0xc381…. Guards the off-chain formula byte-for-byte.
 test("genre address derivation matches the on-chain test vector", () => {
   expect(
     deriveGenreAddress(
@@ -155,7 +151,6 @@ test("setReleaseGenres validates before returning a thunk", () => {
       releaseGenrePackageId: PKG,
     }),
   ).toThrow(/duplicate genre id/);
-  // Differing only by case/leading zeros normalizes to the same address.
   expect(() =>
     setReleaseGenres({
       releaseId: RELEASE,
@@ -189,9 +184,6 @@ test("setRecordingGenres emits clear_genres then N recording_genre::add_genre ca
     call.typeArguments[0] === RECORDING_SHARE &&
     call.typeArguments[1] === COMPOSITION_SHARE
   )).toBe(true);
-  // invokeWithAdminCap splices the borrowed cap in at adminCapIndex: 1, so the
-  // final argument order is [recording, adminCap, genre] — not the two-element
-  // [recording, genre] list the caller passed in.
   const clearCall = calls[0]!;
   expect(clearCall.arguments.length).toBe(2);
   expect(inputAt(tx, clearCall.arguments[0]!.Input).UnresolvedObject?.objectId).toBe(RECORDING);

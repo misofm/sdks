@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Drift gate for object mapping: serialize a struct with its generated BCS
-// definition, parse it, and run it through the internal mappers, asserting the
-// public camelCase shape. Exercises the BPS tuple and the lifecycle state enum.
-
 import { test, expect } from "bun:test";
 
 import { Composition } from "../src/contracts/musicos/composition.ts";

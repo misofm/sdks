@@ -105,7 +105,7 @@ test("with MSE hls.js attaches lazily, replays a remembered play, and reports fa
   const audio = fakeAudio(false);
   const errors: PlayerError[] = [];
   const stream = player.open(audio as unknown as HTMLAudioElement, QUILT, (error) => errors.push(error));
-  stream.play(); // before attach: remembered
+  stream.play();
   await Promise.resolve();
   await Promise.resolve();
   const hls = FakeHls.instances[0]!;
@@ -184,9 +184,6 @@ test("acquirePlayer's acquire runs synchronously, so play() is safe inside the a
   const player = new HlsPlayer({ baseUrl: BASE, loadHls: loader, mseUsable: () => false });
   const audio = fakeAudio(true);
 
-  // Effect.runSync throws if the program ever suspends; it succeeding proves
-  // acquisition and play() both happen in the same synchronous call stack,
-  // as a user gesture (e.g. iOS's play-must-follow-a-tap rule) requires.
   Effect.runSync(
     Effect.scoped(
       Effect.gen(function* () {

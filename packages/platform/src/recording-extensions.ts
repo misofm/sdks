@@ -1,8 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/** Cap-authorized builders and reads for data-only Recording metadata extensions. */
-
 import { bcs } from "@mysten/sui/bcs";
 import type { Transaction, TransactionArgument, TransactionObjectArgument } from "@mysten/sui/transactions";
 import { deriveDynamicFieldID, fromHex, toHex } from "@mysten/sui/utils";
@@ -51,7 +49,6 @@ export function setRecordingAdvisory(p: SetRecordingAdvisoryParams): Recipe {
 
 export interface SetRecordingLanguagesParams extends RecordingExtensionTarget {
   readonly recordingLanguagePackageId: string;
-  /** A vector<LanguageCode> built by the language-code package in this PTB. */
   readonly languages: TransactionArgument;
 }
 
@@ -77,7 +74,6 @@ export function setRecordingInstrumental(p: Omit<SetRecordingLanguagesParams, "l
   };
 }
 
-/** Unencrypted self-attested master metadata. Digest covers signed LE interleaved PCM at source bit depth. */
 export interface RecordingMasterInput {
   readonly blobId: bigint | string;
   readonly format: string;
@@ -94,7 +90,6 @@ export interface SetRecordingMasterParams extends RecordingExtensionTarget {
   readonly master: RecordingMasterInput;
 }
 
-/** Borrow and return Vault custody, or use a caller-owned raw cap, to set the new Audio master. */
 export function setRecordingMaster(p: SetRecordingMasterParams): Recipe {
   if (!/^[0-9a-fA-F]{64}$/.test(p.master.pcmDigest)) throw new Error("Master PCM digest must be 32-byte BLAKE3 hex");
   return (tx) => {
@@ -129,7 +124,6 @@ export const getRecordingMaster = Effect.fn("getRecordingMaster")(function* (rec
 
 export type RecordingMasterView = ReturnType<typeof parseRecordingMasterContent>;
 
-/** Read complete Audio masters and their Walrus blob ids without fetching masters twice. */
 export function getRecordingMasterAttachments(recordingIds: readonly string[], packageId?: string) {
   return Effect.gen(function* () {
     const masters = packageId ? yield* getRecordingMastersByIds(recordingIds, packageId)
@@ -141,20 +135,16 @@ export function getRecordingMasterAttachments(recordingIds: readonly string[], p
   });
 }
 
-/** Walrus blob ids of the Recordings' attached Audio masters. */
 export function getRecordingMasterBlobIds(recordingIds: readonly string[], packageId?: string) {
   return getRecordingMasterAttachments(recordingIds, packageId).pipe(Effect.map(({ blobIds }) => blobIds));
 }
 
 export interface SetRecordingStreamingTranscodeParams extends RecordingExtensionTarget {
   readonly recordingStreamingTranscodePackageId: string;
-  /** External `ori` package used to construct the complete Walrus Quilt reference. */
   readonly oriPackageId: string;
-  /** Complete Walrus Quilt ID as its on-chain `u256` value. */
   readonly quiltId: bigint | string;
 }
 
-/** Sets or replaces the complete streaming-transcode Quilt attached to a Recording. */
 export function setRecordingStreamingTranscode(
   p: SetRecordingStreamingTranscodeParams,
 ): Recipe {
@@ -181,19 +171,14 @@ export type UnsetRecordingStreamingTranscodeParams = Omit<
   "oriPackageId" | "quiltId"
 >;
 
-/** One stem a Session V1 document references, paired with its Walrus blob. */
 export interface RecordingEngineSessionStemInput {
-  /** 32-byte SHA-256 of the stem's canonical PCM (engine STEM_IDENTITY_V1): raw bytes or 64 hex chars. */
   readonly digest: Uint8Array | string;
-  /** Unencrypted Walrus blob holding the stem's FLAC, as its on-chain `u256`. */
   readonly blobId: bigint | string;
 }
 
 export interface SetRecordingEngineSessionParams extends RecordingExtensionTarget {
   readonly recordingEngineSessionPackageId: string;
-  /** Unencrypted Walrus blob holding the canonical Session V1 JSON, as its on-chain `u256`. */
   readonly sessionBlobId: bigint | string;
-  /** Every stem the document's sources reference. Order does not matter; the builder sorts. */
   readonly stems: readonly RecordingEngineSessionStemInput[];
 }
 
@@ -214,12 +199,6 @@ function compareBytes(a: Uint8Array, b: Uint8Array): number {
   return 0;
 }
 
-/**
- * Sets or replaces the Miso Engine session attached to a Recording: the
- * Session V1 blob plus one `Stem` per source. Stems are sorted by digest and
- * checked for duplicates here, mirroring `recording_engine_session::new`, so a
- * bad input fails before signing rather than on chain.
- */
 export function setRecordingEngineSession(p: SetRecordingEngineSessionParams): Recipe {
   const stems = p.stems
     .map((stem) => ({ digest: stemDigestBytes(stem.digest), blobId: stem.blobId }))
@@ -261,7 +240,6 @@ export type UnsetRecordingEngineSessionParams = Omit<
   "sessionBlobId" | "stems"
 >;
 
-/** Removes the Recording's Miso Engine session reference, if present. */
 export function unsetRecordingEngineSession(p: UnsetRecordingEngineSessionParams): Recipe {
   return (tx) => {
     invokeWithAdminCap(tx, p.authority, {
@@ -273,7 +251,6 @@ export function unsetRecordingEngineSession(p: UnsetRecordingEngineSessionParams
   };
 }
 
-/** Removes the Recording's streaming-transcode reference, if present. */
 export function unsetRecordingStreamingTranscode(
   p: UnsetRecordingStreamingTranscodeParams,
 ): Recipe {
@@ -287,11 +264,6 @@ export function unsetRecordingStreamingTranscode(
   };
 }
 
-// ── Streaming-transcode reads ────────────────────────────────────────────────
-
-// recording_streaming_transcode stores the ori::data::WalrusQuilt inline in a
-// dynamic field on the Recording; its empty ExtensionKey serializes to one
-// false byte, so the field id derives without listing dynamic fields.
 const StreamingTranscodeField = bcs.struct("Field", {
   id: bcs.Address,
   name: streamingTranscode.ExtensionKey,
@@ -299,12 +271,10 @@ const StreamingTranscodeField = bcs.struct("Field", {
 });
 const STREAMING_TRANSCODE_KEY_BYTES = streamingTranscode.ExtensionKey.serialize([false]).toBytes();
 
-/** Parse a streaming-transcode dynamic field into its Quilt id (decimal `u256`). */
 export function parseRecordingStreamingTranscodeContent(content: Uint8Array): string {
   return String(StreamingTranscodeField.parse(content).value.quilt.quilt_id);
 }
 
-/** Deterministic dynamic-field id for a Recording's streaming transcode. */
 export function recordingStreamingTranscodeFieldId(
   recordingId: string,
   recordingStreamingTranscodePackageId: string,
@@ -316,7 +286,6 @@ export function recordingStreamingTranscodeFieldId(
   );
 }
 
-/** Read one Recording's streaming-transcode Quilt id, or null when absent. */
 export const getRecordingStreamingTranscode = Effect.fn("getRecordingStreamingTranscode")(function* (
   recordingId: string,
   recordingStreamingTranscodePackageId: string,
@@ -325,10 +294,6 @@ export const getRecordingStreamingTranscode = Effect.fn("getRecordingStreamingTr
   return found[recordingId] ?? null;
 });
 
-/**
- * Read streaming-transcode Quilt ids for many Recordings in one Core request.
- * Missing and malformed fields are omitted, like Audio masters.
- */
 export function getRecordingStreamingTranscodesByIds(
   recordingIdsInput: readonly string[],
   recordingStreamingTranscodePackageId: string,
@@ -340,11 +305,6 @@ export function getRecordingStreamingTranscodesByIds(
   );
 }
 
-/**
- * Fetch one derived dynamic field per Recording in a single Core request and
- * parse each, dropping Recordings whose field is missing or malformed so one
- * stale extension cannot take a whole tracklist down.
- */
 const readSoftFields = Effect.fn("readSoftFields")(function* <T>(
   recordingIdsInput: readonly string[],
   fieldIdOf: (recordingId: string) => string,
@@ -362,19 +322,13 @@ const readSoftFields = Effect.fn("readSoftFields")(function* <T>(
     try {
       out[recordingId] = parse(found.success.content);
     } catch {
-      // Extension metadata is soft: retain valid tracks when one field is stale.
     }
   });
   return out;
 });
 
-// ── Engine-session reads ─────────────────────────────────────────────────────
-
-/** A Recording's attached engine session, ids as decimal `u256` strings. */
 export interface RecordingEngineSessionView {
-  /** Unencrypted Walrus blob holding the canonical Session V1 JSON. */
   readonly sessionBlobId: string;
-  /** Sorted by digest, as stored. `digest` is 64 lowercase hex chars. */
   readonly stems: readonly { readonly digest: string; readonly blobId: string }[];
 }
 
@@ -385,7 +339,6 @@ const EngineSessionField = bcs.struct("Field", {
 });
 const ENGINE_SESSION_KEY_BYTES = engineSession.ExtensionKey.serialize([false]).toBytes();
 
-/** Parse an engine-session dynamic field's BCS content. */
 export function parseRecordingEngineSessionContent(content: Uint8Array): RecordingEngineSessionView {
   const { value } = EngineSessionField.parse(content);
   return {
@@ -394,7 +347,6 @@ export function parseRecordingEngineSessionContent(content: Uint8Array): Recordi
   };
 }
 
-/** Deterministic dynamic-field id for a Recording's engine session. */
 export function recordingEngineSessionFieldId(
   recordingId: string,
   recordingEngineSessionPackageId: string,
@@ -406,7 +358,6 @@ export function recordingEngineSessionFieldId(
   );
 }
 
-/** Read one Recording's engine session, or null when none is attached. */
 export const getRecordingEngineSession = Effect.fn("getRecordingEngineSession")(function* (
   recordingId: string,
   recordingEngineSessionPackageId: string,
@@ -418,10 +369,6 @@ export const getRecordingEngineSession = Effect.fn("getRecordingEngineSession")(
   return parseRecordingEngineSessionContent(found.value.content);
 });
 
-/**
- * Read engine sessions for many Recordings in one Core request. Missing and
- * malformed fields are omitted.
- */
 export function getRecordingEngineSessionsByIds(
   recordingIdsInput: readonly string[],
   recordingEngineSessionPackageId: string,

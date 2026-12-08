@@ -65,7 +65,6 @@ const removeTree = async (path: string): Promise<void> => {
     }
     await rmdir(path);
   } catch {
-    /* cleanup must not hide the original failure */
   }
 };
 
@@ -136,7 +135,6 @@ const readBounded = async (
 
 export type FileCopyTransition = "file-fsync" | "rename" | "parent-fsync";
 
-/** @internal Exported only for durable-transition fault injection. */
 export const copyFileAtomic = async (
   sourcePath: string,
   destinationPath: string,
@@ -387,7 +385,6 @@ const finalizeUnsafe = async (
         join(temporary, playlistIdentifier),
         playlistBytes,
       );
-      // Only the master renderer needs rendition metadata; hashes are rebuilt after promotion.
       const segments = await Effect.runPromise(
         Effect.forEach(
           parsed.segments,

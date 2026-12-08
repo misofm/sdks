@@ -1,8 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// The two places this SDK does arithmetic with somebody's money: resolving a
-// currency's decimals, and splitting a paid amount into royalties.
 
 import { describe, expect, test } from "bun:test";
 import { currencyInfo } from "../../src/read/catalog.ts";
@@ -38,17 +35,14 @@ const track = (no: string, recordingId: string, splitBps: number): TrackView => 
 });
 
 describe("breakdown", () => {
-  // The Between the Doors splits: 35% / 15% / 20% / 30%.
   const tracks = [track("1", "0xr1", 3500), track("2", "0xr2", 1500), track("3", "0xr3", 2000), track("4", "0xr4", 3000)];
 
   test("splits the paid amount by each track's share of the release", () => {
-    // $1.00 at 6dp.
     const rows = breakdown(tracks, "1000000", {});
     expect(rows.map((r) => r.amount)).toEqual(["350000", "150000", "200000", "300000"]);
   });
 
   test("splits each track again between its composition and its recording", () => {
-    // A 10% composition royalty on track 1: 35c → 3.5c composition, 31.5c recording.
     const rows = breakdown(tracks, "1000000", { "0xr1": 1000 });
     expect(rows[0]!.composition).toBe("35000");
     expect(rows[0]!.recording).toBe("315000");
@@ -59,19 +53,16 @@ describe("breakdown", () => {
     const rows = breakdown(tracks, "1000000", { "0xr1": 1000 });
     expect(rows[1]!.composition).toBeNull();
     expect(rows[1]!.recording).toBeNull();
-    // The track amount is still shown — a missing rate costs the sub-rows only.
     expect(rows[1]!.amount).toBe("150000");
   });
 
   test("truncates exactly like the on-chain integer math", () => {
-    // 1 base unit at 35% truncates to 0 on chain; it must here too, not round to 1.
     expect(breakdown([track("1", "0xr1", 3500)], "1", {})[0]!.amount).toBe("0");
-    // 3 units at 35% = 1.05 → 1.
     expect(breakdown([track("1", "0xr1", 3500)], "3", {})[0]!.amount).toBe("1");
   });
 
   test("holds precision past Number.MAX_SAFE_INTEGER", () => {
-    const paid = "10000000000000000000"; // 1e19, well beyond f64 integer precision
+    const paid = "10000000000000000000";
     const [row] = breakdown([track("1", "0xr1", 3500)], paid, { "0xr1": 1000 });
     expect(row!.amount).toBe("3500000000000000000");
     expect(row!.composition).toBe("350000000000000000");
@@ -79,7 +70,6 @@ describe("breakdown", () => {
   });
 
   test("a floor-priced overpay distributes the whole amount paid, not the list price", () => {
-    // The buyer chose $5 on a $1 floor — every track's share scales with it.
     const rows = breakdown(tracks, "5000000", {});
     const total = rows.reduce((n, r) => n + BigInt(r.amount), 0n);
     expect(total).toBe(5_000_000n);

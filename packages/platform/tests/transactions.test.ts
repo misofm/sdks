@@ -1,13 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Structural drift gate for the opinionated publish flow: build the
-// transaction and assert the generated Move calls are wired with the right
-// module/function, type arguments, and argument counts, and that
-// borrow-before-share ordering (composition::new → recording::new → publish →
-// publish) is preserved now that createComposition/createRecording are
-// imported from @misofm/musicos across the package boundary.
-
 import { test, expect } from "bun:test";
 import { Transaction } from "@mysten/sui/transactions";
 import {
@@ -154,7 +147,6 @@ test("publishCompositionAndRecording orders new→new→publish→publish and bo
     minatoPackageId: PKG,
   })(tx);
 
-  // Full ordered command stream (MoveCalls only, with their raw arguments).
   const data = tx.getData() as {
     commands: {
       $kind: string;
@@ -176,7 +168,6 @@ test("publishCompositionAndRecording orders new→new→publish→publish and bo
   const seq = moveCallStream.map((c) => label(c.mc));
   const orderOf = (name: string) => seq.indexOf(name);
 
-  // Borrow-before-share ordering is load-bearing.
   expect(orderOf("composition::new")).toBeGreaterThanOrEqual(0);
   expect(orderOf("recording::new")).toBeGreaterThan(
     orderOf("composition::new"),
@@ -188,24 +179,18 @@ test("publishCompositionAndRecording orders new→new→publish→publish and bo
     orderOf("composition::publish"),
   );
 
-  // recording::new's first argument must be the composition::new RESULT (an in-PTB
-  // borrow), not an external tx.object — this is what makes the single-PTB bundle legal.
   const compNew = moveCallStream.find(
     (c) => label(c.mc) === "composition::new",
   )!;
   const recNew = moveCallStream.find((c) => label(c.mc) === "recording::new")!;
   const compositionArg = recNew.mc.arguments[0]!;
   expect(compositionArg.$kind).toBe("NestedResult");
-  // recording::new takes (composition, currency, treasury_cap): the royalty
-  // rate is immutable once set at composition::new, so no slippage guard.
   expect(recNew.mc.arguments.length).toBe(3);
-  expect(compositionArg.NestedResult![0]).toBe(compNew.cmdIndex); // references composition::new
-  expect(compositionArg.NestedResult![1]).toBe(0); // its first return value (the Composition)
+  expect(compositionArg.NestedResult![0]).toBe(compNew.cmdIndex);
+  expect(compositionArg.NestedResult![1]).toBe(0);
 
-  // Both minato disperse calls are present (composition + recording).
   expect(seq.filter((f) => f === "minato::disperse").length).toBe(2);
 
-  // recording::new carries [RecordingShare, CompositionShare] type args.
   const recTypeArgs = (
     data.commands[recNew.cmdIndex]!.MoveCall as unknown as {
       typeArguments: string[];
@@ -269,16 +254,13 @@ test("publishRelease wires one track -> registry release -> publish", () => {
   expect(has("track", "new")).toBe(true);
   expect(has("release", "new")).toBe(true);
   expect(has("release", "publish")).toBe(true);
-  // track::new carries both share types
   expect(
     calls.find((c) => c.module === "track" && c.function === "new")!
       .typeArguments,
   ).toEqual([`${PKG}::r::R`, `${PKG}::s::S`]);
-  // core release::new takes (registry, title, tracks, nonce).
   expect(
     calls.find((c) => c.module === "release" && c.function === "new")!.argCount,
   ).toBe(4);
-  // the admin cap is routed by finalizeRelease, not by the primitive
   const kinds = (
     tx.getData() as { commands: { $kind: string }[] }
   ).commands.map((c) => c.$kind);

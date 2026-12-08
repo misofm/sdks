@@ -1,9 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Primary Record sales. `record` owns concrete Records and edition-scoped
-// Pressings; immutable `record_shop` owns per-currency Listings and payment.
-
 import {
   deriveObjectID,
   normalizeStructTag,
@@ -22,8 +19,6 @@ const MAX_U16 = 0xffff;
 const MAX_U32 = 0xffff_ffff;
 const UNIT_STRUCT_KEY_BYTES = new Uint8Array([0]);
 
-// This immutable deployment predates the total_proceeds field. Select its
-// exact ABI by package identity; never reinterpret a truncated newer Listing.
 const LISTING_WITHOUT_PROCEEDS_PACKAGE =
   "0xeaee1a75ff9900cc76b4fd27f3fb697c75119ac54ba4114a379d93a3fd5627ac";
 const ListingWithoutProceeds = bcs.struct("ListingWithoutProceeds", {
@@ -34,9 +29,6 @@ const ListingWithoutProceeds = bcs.struct("ListingWithoutProceeds", {
   state: listingContract.State,
 });
 
-/** Fixed cross-client parity vector for the finalized Record/Record Shop
- * derived-object ABI. Outputs are literals, not initialized through the
- * derivation helpers they verify. */
 export const RECORD_SALES_DERIVATION_VECTOR_V1 = {
   releaseId:
     "0x3333333333333333333333333333333333333333333333333333333333333333",
@@ -188,8 +180,6 @@ export interface OpenPressingParams {
   recordShopPackageId: string;
 }
 
-/** Initial setup: create the Pressing, authorize Record Shop, open/share Listings,
- * share the Pressing, and transfer its admin capability. */
 export function openPressing(p: OpenPressingParams): Recipe {
   return (tx) => {
     const validatedEdition = edition(p.edition);
@@ -293,7 +283,6 @@ export interface OpenListingParams {
   recordShopPackageId: string;
 }
 
-/** Add one permanent currency Listing. Authorization is deliberately separate. */
 export function openListing(p: OpenListingParams): Recipe {
   return (tx) => {
     const listing = tx.add(
@@ -419,7 +408,6 @@ export function purchaseRecord(p: PurchaseRecordParams): Recipe {
   };
 }
 
-/** One permanent record-production run derived from a release. */
 export class Pressing extends Schema.Class<Pressing>("@misofm/platform/Pressing")({
   id: Schema.String,
   releaseId: Schema.String,
@@ -429,7 +417,6 @@ export class Pressing extends Schema.Class<Pressing>("@misofm/platform/Pressing"
   distributors: Schema.Array(Schema.String),
 }) {}
 
-/** One permanent currency offer derived from a Pressing. */
 export class Listing extends Schema.Class<Listing>("@misofm/platform/Listing")({
   id: Schema.String,
   releaseId: Schema.String,
@@ -439,16 +426,10 @@ export class Listing extends Schema.Class<Listing>("@misofm/platform/Listing")({
     amount: Schema.String,
   }),
   state: Schema.Literals(["enabled", "disabled"]),
-  /** Gross proceeds in base units, or null when the deployment does not track them. */
   totalProceeds: Schema.NullOr(Schema.String),
   currencyType: Schema.String,
 }) {}
 
-/**
- * One purchased copy of a Pressing. Named `PressingRecord`, not `Record` — the
- * Move type is `record::Record`, but `Record` collides with TypeScript's
- * built-in `Record<K, V>` utility type, which this codebase uses constantly.
- */
 export class PressingRecord extends Schema.Class<PressingRecord>("@misofm/platform/PressingRecord")({
   id: Schema.String,
   releaseId: Schema.String,
@@ -470,15 +451,6 @@ function requireId(label: string, actual: string, expected: string): void {
     throw new Error(`${label} ${actual} does not match expected ${expected}`);
 }
 
-/**
- * `requireId`, as a typed `DecodeError` instead of a throw — for a
- * consistency check made directly inside an `Effect.gen` body (`getSale`),
- * where a bare throw would become an unrecoverable defect rather than a
- * typed failure a caller can `catchTag` (B9, misofm/sdks#35 verification).
- * `requireId` itself stays throwing: every other call site is already inside
- * `decodeInto`'s `Effect.try`-wrapped mapper, where the throw is the
- * intended, already-safe idiom.
- */
 function requireIdOrFail(label: string, actual: string, expected: string, objectId: string): Effect.Effect<void, DecodeError> {
   if (sameId(actual, expected)) return Effect.void;
   return Effect.fail(new DecodeError({ objectId: ObjectId.make(objectId), issue: `${label} ${actual} does not match expected ${expected}` }));
@@ -522,7 +494,6 @@ function parsePricing(value: unknown): { kind: "fixed" | "floor"; amount: string
   return { kind: kind === "Fixed" ? "fixed" : "floor", amount };
 }
 
-/** Raw BCS-parse -> camelCase mapper; `Schema.decodeUnknownEffect` (via `decodeBcs`) validates and constructs `Pressing`. */
 function mapPressing(pressingId: string, recordPackageId: string, content: Uint8Array): typeof Pressing.Encoded {
   const parsed = pressingContract.Pressing.parse(content);
   if (pressingContract.Pressing.serialize(parsed).toBytes().length !== content.length) {
@@ -600,7 +571,6 @@ function mapRecord(recordId: string, recordPackageId: string, content: Uint8Arra
   };
 }
 
-/** Fails with a typed `DecodeError` unless `actualType` is `expectedType` (both normalized). */
 function checkType(objectId: string, actualType: string, expectedType: string): Effect.Effect<void, DecodeError> {
   const actual = normalizeStructTag(actualType);
   const expected = normalizeStructTag(expectedType);
@@ -610,10 +580,6 @@ function checkType(objectId: string, actualType: string, expectedType: string): 
   );
 }
 
-/**
- * Fails with a typed `DecodeError` unless `type` is `recordShopPackageId`'s
- * `listing::Listing<Currency>`; returns the currency type argument.
- */
 function assertListingType(objectId: string, type: string, recordShopPackageId: string): Effect.Effect<string, DecodeError> {
   return Effect.try({
     try: () => requireListingCurrency(type, recordShopPackageId),
@@ -626,14 +592,6 @@ function assertListingType(objectId: string, type: string, recordShopPackageId: 
   });
 }
 
-/**
- * Wraps a possibly-throwing raw-bytes mapper (BCS parse plus the internal
- * derived-id consistency checks `require Id` performs) into a typed
- * `DecodeError`, then validates the mapped shape against the domain
- * `Schema`. Mirrors the predecessor `@misofm/effect`-era `decodeBcs`'s two
- * stages, now producing sui-effect's `DecodeError` instead of
- * `BcsDecodeError`.
- */
 function decodeInto<A, I>(map: () => I, domain: Schema.Codec<A, I>, objectId: string, expectedType: string): Effect.Effect<A, DecodeError> {
   return Effect.try({
     try: map,
@@ -654,7 +612,6 @@ function decodeInto<A, I>(map: () => I, domain: Schema.Codec<A, I>, objectId: st
   );
 }
 
-/** One permanent pressing by id, or `null` when no such Pressing exists. */
 export const getPressing = Effect.fn("getPressing")(function* (
   pressingId: string,
   recordPackageId: string,
@@ -668,7 +625,6 @@ export const getPressing = Effect.fn("getPressing")(function* (
   return yield* decodeInto(() => mapPressing(pressingId, recordPackageId, content), Pressing, pressingId, expectedType);
 });
 
-/** One currency-specific listing by id, or `null` when no such Listing exists. */
 export const getListing = Effect.fn("getListing")(function* (
   listingId: string,
   recordShopPackageId: string,
@@ -686,7 +642,6 @@ export const getListing = Effect.fn("getListing")(function* (
   );
 });
 
-/** One purchased copy by id, or `null` when no such Record exists. */
 export const getRecord = Effect.fn("getRecord")(function* (
   recordId: string,
   recordPackageId: string,
@@ -708,15 +663,6 @@ export interface GetSaleParams {
   recordShopPackageId: string;
 }
 
-/**
- * A missing/deleted object is a legitimate `null` half of a sale (the
- * Pressing has not been made yet, or that currency was never listed); any
- * other per-item failure (`ObjectUnavailable`) is not — it means the node
- * could not say what happened, and misofm/sdks#35's WP2 names this exact
- * behaviour change: unlike the predecessor's `getObjectsContent` (which
- * silently dropped every kind of per-item failure into "missing"), that now
- * fails the whole read typed instead of being folded into `null`.
- */
 function nullableObject<E extends { readonly _tag: string }>(
   result: Result.Result<{ readonly content: Uint8Array; readonly type: string }, E>,
 ): Effect.Effect<{ readonly content: Uint8Array; readonly type: string } | null, Exclude<E, { readonly _tag: "ObjectNotFound" | "ObjectDeleted" }>> {
@@ -726,7 +672,6 @@ function nullableObject<E extends { readonly _tag: string }>(
   return Effect.fail(failure as never);
 }
 
-/** A Pressing and its currency-specific Listing, read in one chunked `sui.getObjects`. Either half may be `null`. */
 export const getSale = Effect.fn("getSale")(function* (
   p: GetSaleParams,
 ): Effect.fn.Return<{ pressing: Pressing | null; listing: Listing | null }, DecodeError | ObjectDeleted | ObjectUnavailable | TransportError, Sui> {

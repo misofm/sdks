@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The `Miso` service skeleton (misofm/sdks#35, WP1): the exact-chain startup
-// check `layer`/`layerConfig` perform, `layerTest` skipping it, and
-// `protocol`/`party` bound to the real converted `Musicos`/`Partyos`
-// services over the in-memory `SuiCore` fake — no network, per
-// sui-effect/docs/extensions.md §10.
-
 import { describe, expect, test } from "bun:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { ConfigProvider, Effect, Exit, Layer, Cause, Option } from "effect";
@@ -21,7 +15,6 @@ const TESTNET = MISO_PLATFORM_DEPLOYMENTS.testnet;
 const REAL_TESTNET_CHAIN_ID = KNOWN_CHAIN_IDS["testnet"]!;
 const SOME_PARTY_ID = `0x${"11".repeat(32)}`;
 
-/** `Sui` fake plus `SuiGraphQL.layerUnavailable` — no test in this file reaches a GraphQL-backed member. */
 const fakeEnv = (state: Parameters<typeof layerTest>[0]) => Layer.merge(layerTest(state), SuiGraphQL.layerUnavailable);
 
 const errorOf = (exit: Exit.Exit<unknown, unknown>) =>
@@ -35,9 +28,6 @@ describe("Miso.layer: the exact-chain startup check", () => {
           network: m.network,
           chainId: m.chainId,
           protocolPackageId: m.protocol.packageId,
-          // `MisoPartyService` has no `.deployment` of its own (WP3); prove it
-          // is bound to this deployment's `partyos` package the same way
-          // `party/client.ts` does — via a synchronous derivation.
           partyAdminCapId: m.party.derivePartyAdminCapId(SOME_PARTY_ID),
         })),
         Layer.provide(Miso.layer(TESTNET), fakeEnv({ network: "testnet", chainId: REAL_TESTNET_CHAIN_ID })),
@@ -71,10 +61,6 @@ describe("Miso.layer: the exact-chain startup check", () => {
   });
 
   test("fails with MisoChainIdentifierMismatchError when the network matches but the chain identifier does not", async () => {
-    // Same network as the live node reports (so sui-effect's own
-    // Sui.layerNoDeps chain-id assertion for a known network — testnet —
-    // passes), but this platform deployment's OWN `chainIdentifier` field is
-    // wrong: exactly the scenario Miso.layer's check exists to catch.
     const misconfigured = { ...TESTNET, chainIdentifier: "not-the-real-testnet-digest" };
     const exit = await Effect.runPromise(
       Effect.exit(
@@ -142,9 +128,6 @@ describe("Miso.layerTest", () => {
     const { deployment } = await Effect.runPromise(
       Effect.provide(
         Effect.map(Miso, (m) => ({ deployment: m.deployment })),
-        // Deliberately a network/chainId that does NOT match the bundled
-        // testnet deployment layerTest defaults to — proving the check
-        // layer/layerConfig perform is skipped here.
         Layer.provide(Miso.layerTest(), fakeEnv({ network: "mainnet", chainId: KNOWN_CHAIN_IDS["mainnet"]! })),
         { local: true },
       ),
@@ -179,11 +162,6 @@ describe("Miso.layerTest", () => {
     expect(deployment.chainIdentifier).toBe("anything-layerTest-does-not-check");
   });
 
-  // B1, misofm/sdks#35 verification: `assemble()` calls `configFromDeployment`
-  // unconditionally to bind `read.*` — before the fix, a deployment with no
-  // current or legacy Vault package id made that call throw, which took down
-  // the whole `Miso` construction (protocol/party/vault/tx included, not
-  // just the two `read.*` members that actually need the missing field).
   test("builds fine with operations unavailable and no legacy Vault package id", async () => {
     const withoutVault = { ...TESTNET, operations: { status: "unavailable" as const, reason: "test fixture" } };
     const { hasVaultNamespace, readIsBound } = await Effect.runPromise(
@@ -228,10 +206,6 @@ describe("Miso: vault namespace availability gate (B2, misofm/sdks#35 verificati
         { local: true },
       ),
     );
-    // Merely calling it must not throw — it is an `Effect`-returning member,
-    // not a synchronous builder (that was the B2 bug: `operations()` was
-    // evaluated eagerly as an argument expression before the Effect was even
-    // constructed).
     let effect: ReturnType<typeof vault.getVaultAdminCap> | undefined;
     expect(() => {
       effect = vault.getVaultAdminCap("0x1", "0x1::x::Y");

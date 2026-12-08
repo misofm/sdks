@@ -1,23 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// `MisoPartyService`: the party surface consumers reach through
-// `client.miso.party` (misofm/sdks#35, WP3 "party and protocol composition").
-// It is not a `Context.Service` of its own — it is a plain object `Miso`'s
-// `make` assembles from the converted `@misofm/partyos` `Partyos` service (7
-// core delegations) plus this package's own party EXTENSION reads
-// (`party/queries.ts`, already converted in stage 1) and 25 `tx` fragments
-// (9 from `Partyos.tx`, 16 first-party extension builders), bound to one
-// `PartyExtensionsDeployment`. Per sui-effect's `docs/extensions.md` §12
-// ("converting an existing facade", step 3): the service's members are thin —
-// they close over the `Sui` the caller already holds and call the standalone
-// `party/queries.ts` functions, which keeps those functions independently
-// exported and usable without a service.
-//
-// `PartyPlatformClient` — the predecessor hand-written class this replaces —
-// is deleted per the issue's target shape; nothing here holds a client or a
-// signer.
-
 import type { Option } from "effect";
 import { Effect } from "effect";
 import { Sui, type ObjectId, type Recipe, type DecodeError, type SuiService, type TransportError } from "@unconfirmed/sui-effect";
@@ -52,7 +35,6 @@ type BoundModule<M extends object, Removed extends PropertyKey> = {
   [Key in Exclude<keyof M, Removed>]: BoundMoveFunction<M[Key]>;
 };
 
-/** Defaults generated calls to one package and removes reference-returning calls. */
 export function bindModulePackage<M extends object, K extends readonly (keyof M)[] = readonly []>(
   mod: M,
   pkg: string,
@@ -63,17 +45,12 @@ export function bindModulePackage<M extends object, K extends readonly (keyof M)
     if ((unavailable as readonly string[]).includes(key)) continue;
     out[key] =
       typeof value === "function"
-        // `pkg` always wins — matches `Miso.ts`'s own `bindModulePackage`
-        // (C item, misofm/sdks#35 verification): the bound package is fixed,
-        // not a default a caller can quietly override via an unsafe cast
-        // past `BoundModule`'s `Omit<Options, "package">`.
         ? (options: { package?: string }) => (value as (o: unknown) => unknown)({ ...options, package: pkg })
         : value;
   }
   return out as BoundModule<M, K[number]>;
 }
 
-/** The 25 `tx` fragments `MisoPartyService.tx` exposes: 9 delegated from `Partyos.tx`, 16 first-party extensions. */
 export type PartyTxBuilders = PartyosService["tx"] & {
   readonly setProfile: (p: Omit<profileExt.SetProfileParams, "partyProfilePackageId" | "countryCodePackageId" | "languageCodePackageId">) => Recipe;
   readonly clearProfile: (p: Omit<profileExt.ClearProfileParams, "partyProfilePackageId">) => Recipe;
@@ -94,56 +71,25 @@ export type PartyTxBuilders = PartyosService["tx"] & {
   readonly clearLink: (platform: PlatformKey, p: linksExt.BoundClearLinkParams) => Recipe;
 } & linksExt.LinkTxBuilders;
 
-/**
- * The party surface at `client.miso.party`: the converted `@misofm/partyos`
- * core (delegated, unchanged) plus this package's own party EXTENSION reads
- * and transaction fragments, bound to one `PartyExtensionsDeployment`.
- *
- * Declared as an object type alias, not an `interface` — sui-effect 0.1.0's
- * `PromiseFace<S>` recurses only into members assignable to
- * `Record<string, unknown>`, and an `interface` (unlike a type alias's object
- * literal) is not, so `client.miso.party` would keep typing every member here
- * as `Effect`-returning while the derived Promise face maps them to
- * Promise-returning methods at runtime (misofm/sdks#35 verification, A1). See
- * `docs/CONVERSION.md` "Stage 5".
- */
 export type MisoPartyService = {
-  // === Core (delegated to `Partyos`) ===
   readonly getPartyById: PartyosService["getPartyById"];
   readonly getPartiesByIds: PartyosService["getPartiesByIds"];
-  /** Derives a party's `PartyAdminCap` id (it is a `derived_object` off the party UID). Never fails. */
   readonly derivePartyAdminCapId: (partyId: string) => ObjectId;
   readonly getMemberships: PartyosService["getMemberships"];
   readonly getPendingInvites: PartyosService["getPendingInvites"];
   readonly getPendingMemberships: PartyosService["getPendingMemberships"];
   readonly isMember: PartyosService["isMember"];
 
-  // === Extension queries (this package's own) ===
-  /** Fails with: `DecodeError`, `TransportError`. */
   readonly getProfile: (partyId: string) => Effect.Effect<Option.Option<Profile>, DecodeError | TransportError>;
-  /** Fails with: `DecodeError`, `TransportError`. */
   readonly getMedia: (partyId: string) => Effect.Effect<Option.Option<Media>, DecodeError | TransportError>;
-  /** The party's artist-type roles (display names), or `[]`. Fails with: `DecodeError`, `TransportError`. */
   readonly getRoles: (partyId: string) => Effect.Effect<string[], DecodeError | TransportError>;
-  /** The party's exact canonical/custom role values, or `[]`. Fails with: `DecodeError`, `TransportError`. */
   readonly getRoleValues: (partyId: string) => Effect.Effect<rolesExt.Role[], DecodeError | TransportError>;
-  /** The party's free-form tags, or `[]`. Fails with: `DecodeError`, `TransportError`. */
   readonly getTags: (partyId: string) => Effect.Effect<string[], DecodeError | TransportError>;
-  /** The party's genre object ids, or `[]`. Fails with: `DecodeError`, `TransportError`. */
   readonly getGenres: (partyId: string) => Effect.Effect<string[], DecodeError | TransportError>;
-  /** The party's ordered CTA list (position is priority), or `[]`. Fails with: `DecodeError`, `TransportError`. */
   readonly getCtas: (partyId: string) => Effect.Effect<Cta[], DecodeError | TransportError>;
-  /** All external-platform links attached to the party. Fails with: `DecodeError`, `TransportError`. */
   readonly getLinks: (partyId: string) => Effect.Effect<PlatformLink[], DecodeError | TransportError>;
 
-  /**
-   * The 25 `tx` fragments (9 delegated from `Partyos.tx`, 16 first-party
-   * extension builders) with every package id bound to this deployment.
-   * Never fails; a recipe is synchronous and `Tx.build` reports one that
-   * throws as a `BuildError`.
-   */
   readonly tx: PartyTxBuilders;
-  /** Generated type-safe Move calls (for `tx.add`), package-bound. */
   readonly call: {
     readonly party: ReturnType<typeof bindModulePackage<typeof contracts.party>>;
     readonly profile: ReturnType<typeof bindModulePackage<typeof profileMod, readonly ["profile"]>>;
@@ -157,7 +103,6 @@ export type MisoPartyService = {
     readonly music: ReturnType<typeof bindModulePackage<typeof musicMod>>;
     readonly proLink: ReturnType<typeof bindModulePackage<typeof proLinkMod>>;
   };
-  /** Generated BCS structs (for parsing object/event content). */
   readonly bcs: {
     readonly Profile: typeof profileMod.Profile;
     readonly ProfileSetEvent: typeof profileMod.PartyProfileSetEvent;
@@ -184,13 +129,6 @@ export type MisoPartyService = {
   };
 };
 
-/**
- * Assembles {@link MisoPartyService} from the converted `Partyos` service and
- * `Sui`, bound to `deployment` — called from `Miso`'s own `make` (which
- * already holds both), per `docs/extensions.md` §12 step 3: a thin service
- * layer over standalone functions, closing over the `Sui` the caller already
- * has rather than adding a requirement of its own.
- */
 export function makeMisoParty(sui: SuiService, partyos: PartyosService, deployment: PartyExtensionsDeployment): MisoPartyService {
   const withSui = <A, E>(effect: Effect.Effect<A, E, Sui>): Effect.Effect<A, E> =>
     effect.pipe(Effect.provideService(Sui, sui));
