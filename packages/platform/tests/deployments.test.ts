@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Pure `deployments.ts` validation: the bundled testnet manifest, its frozen
-// snapshot, and the two fail-closed structural validators
-// (`requireRecordSalesDeployment`/`requireOperationsDeployment`). Moved out
-// of `tests/client.test.ts` (misofm/sdks#35, WP6 "facade derivation") — none
-// of this exercises the facade, only `deployments.ts` itself.
-
 import { expect, test } from "bun:test";
 import {
   MISO_DEPLOYMENTS as PROTOCOL_MISO_DEPLOYMENTS,
@@ -166,9 +160,6 @@ test("bundled Testnet deployment exactly matches the verified immutable export",
     ...Object.values(deployment.party),
     ...Object.values(deployment.objects),
   ];
-  // `party.countryCode`/`party.languageCode` intentionally repeat
-  // `packages.countryCode`/`packages.languageCode` (see
-  // assertMisoPlatformDeployment), so this sanity list has duplicates by design.
   expect(identities).toHaveLength(55);
 });
 
@@ -233,15 +224,7 @@ test("available Record sales require distinct canonical package IDs", () => {
 });
 
 test("custom-deployment snapshotting: mutating the caller's object after normalization does not retarget the frozen copy", () => {
-  // `as unknown as`: the bundled testnet manifest's `legacy.releaseCoverArtPackages`
-  // is inferred as the literal empty tuple `readonly []` (from its own `as
-  // const`), which `Mutable<T>`'s array branch cannot directly overlap-cast
-  // to `string[]` — the runtime shape is identical either way.
   const custom = structuredClone(MISO_PLATFORM_DEPLOYMENTS.testnet) as unknown as Mutable<MisoPlatformDeployment>;
-  // Cloned from the original literal manifest, not from `custom`, so its
-  // fields keep their exact literal types (`chainIdentifier`, ...) for the
-  // `.toBe` assertions below rather than `Mutable<MisoPlatformDeployment>`'s
-  // widened `string`.
   const expected = structuredClone(MISO_PLATFORM_DEPLOYMENTS.testnet);
 
   expect(Object.isFrozen(custom)).toBeFalse();
@@ -251,10 +234,6 @@ test("custom-deployment snapshotting: mutating the caller's object after normali
   }
   custom.recordSales.recordPackageId = id(701);
 
-  // `normalizeMisoPlatformDeployment` (exercised indirectly by `Miso.layer`)
-  // snapshots BEFORE any caller mutation reaches it — this proves the
-  // snapshot taken at import time (`MISO_PLATFORM_DEPLOYMENTS`) already
-  // reflects the immutable export, independent of `custom`'s later edits.
   expect(MISO_PLATFORM_DEPLOYMENTS.testnet.chainIdentifier).toBe(expected.chainIdentifier);
   expect(MISO_PLATFORM_DEPLOYMENTS.testnet).not.toBe(custom);
 });

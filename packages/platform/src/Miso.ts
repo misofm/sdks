@@ -1,30 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * The `Miso` service: the sui-effect extension replacing the hand-written
- * `MisoPlatformClient` class (misofm/sdks#35). Stage 3 (WP6 "facade
- * derivation") assembles the complete `MisoService` this file's earlier
- * skeleton deferred: `getPressing`/`getListing`/`getRecord`/`getSale`,
- * `ids.*`, `tx.*`, `call`/`bcs`, `vault`, `createShareCurrency`/
- * `publishShareCurrencies`/`initializeShareCurrencies`, `publishCatalog`,
- * `read.*`, `events`, and the deprecated `ready` warm-up member — see
- * `docs/CONVERSION.md` for what changed and why.
- *
- * Per sui-effect's `docs/extensions.md` ("converting an existing facade"):
- * `Musicos`/`Partyos` are dependencies already extended elsewhere, so this
- * service `Layer.provide`s their own `layer(...)` inside its own so the
- * requirement channel stays `Sui | SuiGraphQL` and never leaks
- * `Musicos | Partyos` to a consumer that only asked for `Miso`. `SuiGraphQL`
- * joins the requirement this stage, now that `read.*` and the catalog reads
- * need it (the WP1 skeleton's `Sui`-only requirement was accurate only until
- * this surface existed).
- *
- * Every I/O member closes over the `Sui`/`SuiGraphQL` this layer's `make`
- * already holds via `Effect.provideService`, so `R` is empty on every member
- * — the `withSui`/`withEnv` helpers below are the "keeps the 100-odd members
- * from repeating it" helper the issue's target shape calls for.
- */
 import type { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { Config, Context, Effect, Layer } from "effect";
 import { Musicos, type MusicosDeploymentInvalid, type MusicosService } from "@misofm/musicos";
@@ -171,20 +147,12 @@ import * as coverArtContract from "./contracts/cover_art/cover_art.ts";
 import * as releaseCoverArtContract from "./contracts/release_cover_art/release_cover_art.ts";
 import * as releaseCreditsContract from "./contracts/release_credits/release_credits.ts";
 
-/** Everything {@link Miso.layer} (and {@link Miso.layerConfig}) can fail with, at build time. */
 export type MisoLayerError =
   | MisoNetworkMismatchError
   | MisoChainIdentifierMismatchError
   | MusicosDeploymentInvalid
   | PartyosDeploymentError;
 
-// ── `bindModulePackage`: the allow-listed generated-call binder `call` uses ──
-//
-// Distinct from `party/client.ts`'s own helper of the same name (that one
-// takes a deny-list and defaults to "everything"); this one is `client.ts`'s
-// predecessor helper, moved here verbatim — an explicit allow-list so a
-// reference-returning, UID-only, or package-internal constructor never
-// appears on this executable facade.
 type BoundMoveFunction<F> = F extends (options: infer Options) => infer Result
   ? Options extends { package?: unknown }
     ? (options: Omit<Options, "package">) => Result
@@ -203,7 +171,6 @@ function bindModulePackage<M extends object, K extends readonly (keyof M)[]>(mod
   return out as BoundModule<M, K>;
 }
 
-/** Every function-valued member of `surface` throws `guard()`'s error before running, when it throws. */
 function gateAvailability<T extends object>(surface: T, guard: () => void): T {
   return new Proxy(surface, {
     get(target, property, receiver) {
@@ -222,7 +189,6 @@ function requiredPackage(id: string | undefined, field: string, operation: strin
   return id;
 }
 
-/** Params with the ids the deployment already supplies dropped from the call site. */
 type DistributiveOmit<T, Keys extends PropertyKey> = T extends unknown ? Omit<T, Keys> : never;
 type Configured<T> = DistributiveOmit<T, "recordPackageId" | "recordShopPackageId">;
 type ConfiguredPublish<T> = DistributiveOmit<T, "misoPackageId" | "minatoPackageId">;
@@ -239,10 +205,8 @@ type ConfiguredReleaseCover = DistributiveOmit<SetReleaseCoverParams, "coverArtP
 type ConfiguredReleaseTrackCover = DistributiveOmit<SetReleaseTrackCoverParams, "coverArtPackageId" | "releaseCoverArtPackageId" | "oriPackageId">;
 type ConfiguredRecordingStreamingTranscode = DistributiveOmit<SetRecordingStreamingTranscodeParams, "recordingStreamingTranscodePackageId" | "oriPackageId">;
 type ConfiguredUnsetRecordingStreamingTranscode = DistributiveOmit<UnsetRecordingStreamingTranscodeParams, "recordingStreamingTranscodePackageId">;
-/** Whole-graph params with this deployment's package ids dropped. */
 export type ConfiguredReleaseGraphParams = Omit<PublishReleaseGraphParams, "misoPackageId" | "minatoPackageId">;
 
-/** The 7 sales reads plus PTB builders, bound to `deployment.recordSales` (`RecordSalesUnavailableError` when unavailable). */
 export type MisoSalesTx = {
   readonly purchaseRecord: (p: Configured<PurchaseRecordParams>) => Recipe;
   readonly openPressing: (p: Configured<OpenPressingParams>) => Recipe;
@@ -286,7 +250,6 @@ export type MisoIds = {
   readonly genre: (canonicalName: string) => string;
 };
 
-/** Generated Move-call bindings, gated by which parts of the deployment are configured — `undefined` when their package isn't. */
 export type MisoCall = {
   readonly record: ReturnType<typeof bindModulePackage<typeof recordContract, readonly ["destroy", "releaseId", "pressingId", "edition", "number", "purchaseCurrency", "purchasePrice", "purchasedBy", "purchasedTimestampMs", "deriveAddress"]>> | undefined;
   readonly listing:
@@ -337,7 +300,6 @@ export type MisoCall = {
   readonly releaseCredits: ReturnType<typeof bindModulePackage<typeof releaseCreditsContract, readonly ["addCredit", "removeCredit", "hasCredits"]>>;
 };
 
-/** Generated BCS definitions, for parsing objects or events yourself. */
 export type MisoBcs = {
   readonly Record: typeof recordContract.Record;
   readonly Pressing: typeof pressingContract.Pressing;
@@ -373,15 +335,6 @@ export type MisoBcs = {
   readonly ReleaseFundsRedeemedEvent: typeof releaseRevenueDistributorContract.ReleaseFundsRedeemedEvent;
 };
 
-/**
- * `vault.ts`'s builders, `getVaultAdminCap`, and `resolveReceivingCoins`,
- * always present as an object (unlike the predecessor's
- * `client.miso.vault: typeof vaultActions | undefined`) — every member
- * throws {@link OperationsUnavailableError} at call time when
- * `deployment.operations.status !== "available"`, per the issue's migration
- * map ("callers that tested `if (client.miso.vault)` must test
- * `deployment.operations.status`").
- */
 export type MisoVault = Omit<typeof vaultActions, "getVaultAdminCap" | "resolveReceivingCoins"> & {
   readonly getVaultAdminCap: (vaultAdminCapId: string, capType: string) => Effect.Effect<vaultActions.VaultAdminCap | null, DecodeError | ObjectUnavailable | TransportError | OperationsUnavailableError>;
   readonly resolveReceivingCoins: (coinIds: readonly string[]) => Effect.Effect<vaultActions.ReceivingObjectRef[], BatchItemError | TransportError | OperationsUnavailableError>;
@@ -390,10 +343,6 @@ export type MisoVault = Omit<typeof vaultActions, "getVaultAdminCap" | "resolveR
 const make =(deployment: MisoPlatformDeployment): Effect.Effect<MisoService, MisoNetworkMismatchError | MisoChainIdentifierMismatchError, Sui | SuiGraphQL | Musicos | Partyos> =>
   Effect.gen(function* () {
     const sui = yield* Sui;
-    // The exact-ledger check `MisoPlatformClient#ready()` used to perform at
-    // first use, moved to layer build (the issue's target shape: "a
-    // caller's first call builds the runtime; a mismatch rejects it with
-    // MisoChainIdentifierMismatchError instead of ready()").
     if (sui.network !== deployment.network) {
       return yield* new MisoNetworkMismatchError({ clientNetwork: sui.network, deploymentNetwork: deployment.network });
     }
@@ -406,7 +355,6 @@ const make =(deployment: MisoPlatformDeployment): Effect.Effect<MisoService, Mis
     return assemble(sui, graphql, protocol, partyos, deployment);
   });
 
-/** `make`, without the exact-chain check — what {@link Miso.layerTest} builds over. */
 const makeUnchecked = (deployment: MisoPlatformDeployment): Effect.Effect<MisoService, never, Sui | SuiGraphQL | Musicos | Partyos> =>
   Effect.gen(function* () {
     const sui = yield* Sui;
@@ -416,42 +364,23 @@ const makeUnchecked = (deployment: MisoPlatformDeployment): Effect.Effect<MisoSe
     return { ...assemble(sui, graphql, protocol, partyos, deployment), chainId: sui.chainId };
   });
 
-/**
- * Assembles the complete {@link MisoService} from the `Sui`/`SuiGraphQL` the
- * layer already holds, the converted `protocol`/`party` services, and
- * `deployment`. Every I/O member is `withSui`/`withEnv`-wrapped so `R` is
- * empty; every synchronous member closes over `deployment` directly instead
- * of a `#requireReady`-style gate — sui-effect's own `warm`/`$ready`
- * mechanism (`docs/extensions.md` §7) is what governs "real before the first
- * await" now, not a second, platform-specific readiness machine.
- */
 function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosService, partyosService: PartyosService, rawDeployment: MisoPlatformDeployment): MisoService {
-  // Recursively frozen snapshot taken at layer-build time, matching the
-  // predecessor `MisoPlatformClient`'s own guarantee ("later caller mutation
-  // cannot retarget an existing client") — a custom deployment object the
-  // caller keeps a reference to and mutates after `miso({ deployment })`
-  // must not reach back into an already-built `Miso` instance.
   const deployment = immutableSnapshot(rawDeployment);
   const withSui = <A, E>(effect: Effect.Effect<A, E, Sui>): Effect.Effect<A, E> => effect.pipe(Effect.provideService(Sui, sui));
-  /** `Sui` and `SuiGraphQL` both provided — safe even for a `Sui`-only effect (an unused service is simply not read). */
   const withEnv = <A, E>(effect: Effect.Effect<A, E, Sui | SuiGraphQL>): Effect.Effect<A, E> =>
     effect.pipe(Effect.provideService(Sui, sui), Effect.provideService(SuiGraphQL, graphql));
 
   const party = makeMisoParty(sui, partyosService, deployment.party);
 
-  // ── Sales binding (RecordSalesUnavailableError when unavailable) ─────────
   const sales = (): Extract<RecordSalesDeployment, { status: "available" }> => requireRecordSalesDeployment(deployment.recordSales);
   const salesOrFail = (): Effect.Effect<Extract<RecordSalesDeployment, { status: "available" }>, RecordSalesUnavailableError> =>
     Effect.try({ try: sales, catch: (cause) => cause as RecordSalesUnavailableError });
 
-  // ── Operations binding (OperationsUnavailableError when unavailable) ─────
   const operations = (): AvailableOperationsDeployment => requireOperationsDeployment(deployment.operations);
   const availableOperations = (): AvailableOperationsDeployment | undefined => (deployment.operations.status === "available" ? requireOperationsDeployment(deployment.operations) : undefined);
-  /** `operations`, as a typed Effect failure instead of a synchronous throw — mirrors `salesOrFail` above. */
   const operationsOrFail = (): Effect.Effect<AvailableOperationsDeployment, OperationsUnavailableError> =>
     Effect.try({ try: operations, catch: (cause) => cause as OperationsUnavailableError });
 
-  // ── Reads ─────────────────────────────────────────────────────────────
   const misoGetPressing = (pressingId: string): Effect.Effect<Pressing | null, DecodeError | ObjectUnavailable | TransportError | RecordSalesUnavailableError> =>
     withSui(Effect.flatMap(salesOrFail(), (s) => getPressing(pressingId, s.recordPackageId)));
   const misoGetListing = (listingId: string): Effect.Effect<Listing | null, DecodeError | ObjectUnavailable | TransportError | RecordSalesUnavailableError> =>
@@ -467,7 +396,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
       ),
     );
 
-  // ── Address math (`ids.*`, sync — throws RecordSalesUnavailableError/OperationsUnavailableError) ──
   const ids: MisoIds = {
     pressing: (releaseId, edition) => derivePressingId(releaseId, edition, sales().recordPackageId),
     pressingAdminCap: (pressingId) => derivePressingAdminCapId(pressingId, sales().recordPackageId),
@@ -479,7 +407,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
     genre: (canonicalName) => deriveGenreAddress(deployment.objects.genreRegistry, deployment.packages.genre, canonicalName),
   };
 
-  // ── Transaction builders (`tx.*`, sync recipes) ──────────────────────────
   const tx: MisoTx = {
     purchaseRecord: (p) => purchaseRecord({ ...p, recordPackageId: sales().recordPackageId, recordShopPackageId: sales().recordShopPackageId }),
     openPressing: (p) => openPressing({ ...p, recordPackageId: sales().recordPackageId, recordShopPackageId: sales().recordShopPackageId }),
@@ -516,7 +443,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
     clearRecordingGenres: (p) => clearRecordingGenres({ ...p, recordingGenrePackageId: requiredPackage(deployment.packages.recordingGenre, "recordingGenre", "clearRecordingGenres") }),
   };
 
-  // ── Generated call/bcs bindings ──────────────────────────────────────────
   const availableSales = deployment.recordSales.status === "available" ? deployment.recordSales : undefined;
   const ops = availableOperations();
   const call: MisoCall = {
@@ -619,19 +545,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
     ReleaseFundsRedeemedEvent: releaseRevenueDistributorContract.ReleaseFundsRedeemedEvent,
   };
 
-  // ── Vault namespace: always present; every member throws/fails OperationsUnavailableError when unavailable ──
-  //
-  // `getVaultAdminCap`/`resolveReceivingCoins` are `Effect`-returning members,
-  // not synchronous PTB builders — `gateAvailability`'s Proxy calls its
-  // `guard()` synchronously, on every property access, before the wrapped
-  // function even runs, which is exactly right for a sync builder (the
-  // predecessor's own behaviour: throw before building) but wrong for an
-  // `Effect` member, which a Promise/Effect caller expects to REJECT/fail,
-  // never to throw synchronously out of merely calling it. So these two stay
-  // out of the Proxy and gate themselves through `operationsOrFail()`
-  // (mirroring `salesOrFail` above) composed into their own `Effect` chain —
-  // calling them always returns a value; only running it can fail (B2,
-  // misofm/sdks#35 verification).
   const { getVaultAdminCap: _unusedGetVaultAdminCap, resolveReceivingCoins: _unusedResolveReceivingCoins, ...vaultActionsWithoutEffectMembers } = vaultActions;
   const vault: MisoVault = {
     ...gateAvailability(vaultActionsWithoutEffectMembers, () => {
@@ -642,7 +555,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
     resolveReceivingCoins: (coinIds: readonly string[]) => withSui(Effect.flatMap(operationsOrFail(), () => vaultActions.resolveReceivingCoins(coinIds))),
   } as MisoVault;
 
-  // ── Submissions ───────────────────────────────────────────────────────────
   const misoCreateShareCurrency = (params: Parameters<typeof createShareCurrency>[0], opts: RunOpts): Effect.Effect<ShareCurrency, RunError | UnexpectedEffects> => withSui(createShareCurrency(params, opts));
   const misoPublishShareCurrencies = (count: number, opts: Parameters<typeof publishShareCurrencies>[1]): Effect.Effect<{ packageIds: string[]; gasUsed: bigint }, RunError | UnexpectedEffects> => withSui(publishShareCurrencies(count, opts));
   const misoInitializeShareCurrencies = <E = never>(
@@ -659,7 +571,6 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
     return withSui(Effect.map(Tx.run(publishAtomicCatalog(full), opts), (executed) => parseAtomicPublicationResult(full, executed)));
   };
 
-  // ── `read.*`: the high-level views, config captured from this deployment ──
   const readConfig: MisoConfig = configFromDeployment(deployment);
   const read = {
     currencyInfo: readCatalog.currencyInfo,
@@ -736,65 +647,32 @@ function assemble(sui: SuiService, graphql: SuiGraphQLClient, protocol: MusicosS
 }
 
 export interface MisoService {
-  /** The exact deployment this instance was built with. */
   readonly deployment: MisoPlatformDeployment;
-  /** The network this deployment is for (`deployment.network`). */
   readonly network: MisoPlatformDeployment["network"];
-  /** The chain identifier this instance was validated against (`deployment.chainIdentifier`). */
   readonly chainId: string;
-  /**
-   * The converted `@misofm/musicos` protocol service, always present.
-   *
-   * Typed as a mapped copy of `MusicosService`, not the interface itself:
-   * sui-effect 0.1.0's `PromiseFace<S>` recurses only into members assignable
-   * to `Record<string, unknown>`, and an `interface` (unlike a mapped type,
-   * which resolves to a fresh object type) is not — so `client.miso.protocol`
-   * would keep typing every member as `Effect`-returning while the derived
-   * Promise face maps them to Promise-returning methods at runtime
-   * (misofm/sdks#35 verification, A1; fixed on the 0.1.0 library's behaviour
-   * here since `MusicosService` itself is not this package's to redeclare —
-   * `@misofm/musicos`, not `@unconfirmed/sui-effect`, so 0.1.1's own
-   * `PromiseFace` fix does not retroactively change this; this mapped-type
-   * wrapping stays correct either way). See `docs/CONVERSION.md` "Stage 5".
-   */
   readonly protocol: { readonly [K in keyof MusicosService]: MusicosService[K] };
-  /** The party surface: `@misofm/partyos` core plus this package's own party extensions. */
   readonly party: MisoPartyService;
 
-  /** The run itself, or `null` if this release has never opened one. Fails with `RecordSalesUnavailableError` when this deployment has no Record sales. */
   readonly getPressing: (pressingId: string) => Effect.Effect<Pressing | null, DecodeError | ObjectUnavailable | TransportError | RecordSalesUnavailableError>;
-  /** One currency's offer, or `null` if the run does not sell in it. */
   readonly getListing: (listingId: string) => Effect.Effect<Listing | null, DecodeError | ObjectUnavailable | TransportError | RecordSalesUnavailableError>;
-  /** One concrete purchased Record, including immutable purchase provenance. */
   readonly getRecord: (recordId: string) => Effect.Effect<PressingRecord | null, DecodeError | ObjectUnavailable | TransportError | RecordSalesUnavailableError>;
-  /** Run + one currency's offer in a single round trip, by address math. */
   readonly getSale: (p: Configured<GetSaleParams>) => Effect.Effect<{ pressing: Pressing | null; listing: Listing | null }, DecodeError | ObjectDeleted | ObjectUnavailable | TransportError | RecordSalesUnavailableError>;
 
-  /** Address math (sync); throws `RecordSalesUnavailableError`/`OperationsUnavailableError` when the relevant deployment section is unavailable. */
   readonly ids: MisoIds;
-  /** PTB fragments (sync); throws the same errors as `ids.*` at build time for a gated builder. */
   readonly tx: MisoTx;
-  /** Generated Move-call bindings, `undefined` for a section this deployment doesn't configure. */
   readonly call: MisoCall;
-  /** Generated BCS structs, for parsing objects or events yourself. */
   readonly bcs: MisoBcs;
-  /** Vault/Action/plugin builders and reads; always an object — every member throws `OperationsUnavailableError` when unavailable. */
   readonly vault: MisoVault;
 
-  /** Two `Tx.run`s (publish, then initialize) under one signer. Fails with: `RunError`, `UnexpectedEffects`. */
   readonly createShareCurrency: (params: Parameters<typeof createShareCurrency>[0], opts: RunOpts) => Effect.Effect<ShareCurrency, RunError | UnexpectedEffects>;
-  /** Batched publishing, ≤5 per `Tx.run`. Fails with: `RunError`, `UnexpectedEffects`. */
   readonly publishShareCurrencies: (count: number, opts: Parameters<typeof publishShareCurrencies>[1]) => Effect.Effect<{ packageIds: string[]; gasUsed: bigint }, RunError | UnexpectedEffects>;
-  /** Batched initialization, ≤10 per `Tx.run`; `onBatch` reports each succeeded batch before a later one's typed failure. Fails with: `RunError | UnexpectedEffects | E`. */
   readonly initializeShareCurrencies: <E = never>(
     packageIds: readonly string[],
     metaOf: (packageId: string) => ShareCurrencyMeta,
     opts: Parameters<typeof initializeShareCurrencies<E>>[2],
   ) => Effect.Effect<{ currencies: ShareCurrency[]; gasUsed: bigint }, RunError | UnexpectedEffects | E>;
-  /** The complete post-share catalog graph as one atomic PTB, submitted once. Fails with: `RunError`, `UnexpectedEffects`. */
   readonly publishCatalog: (params: Omit<AtomicPublicationParams, "deployment">, opts: RunOpts) => Effect.Effect<AtomicPublicationResult, RunError | UnexpectedEffects>;
 
-  /** The high-level, JSON-safe `read/*` views, with `config` already captured from this deployment. */
   readonly read: {
     readonly currencyInfo: typeof readCatalog.currencyInfo;
     readonly primaryArtistNames: typeof readCatalog.primaryArtistNames;
@@ -840,7 +718,6 @@ export interface MisoService {
     readonly listRoyaltyClaims: (address: string, options?: Parameters<typeof readRoyalties.listRoyaltyClaims>[2]) => ReturnType<typeof readRoyalties.listRoyaltyClaims>;
   };
 
-  /** The platform event-parser registry (`events.ts`). */
   readonly events: typeof platformEventParsers;
   /**
    * @deprecated Warm-up compatibility only. `Miso.layer`'s exact-chain check
@@ -852,48 +729,16 @@ export interface MisoService {
   readonly ready: Effect.Effect<void>;
 }
 
-/**
- * The Miso platform service: `Pressing`/`Listing`/`Record` reads, PTB
- * fragments, `vault`/`call`/`bcs`, the high-level `read.*` views, and the
- * converted `protocol`/`party` object-model services, built on `Sui` and
- * `SuiGraphQL`. Identifier `"@misofm/platform/Miso"`, never changes after
- * publication.
- */
 export class Miso extends Context.Service<Miso, MisoService>()("@misofm/platform/Miso") {
-  /**
-   * The live layer, bound to `deployment`. Composes `Musicos.layer` and
-   * `Partyos.layer` over the same `Sui` internally, so the requirement stays
-   * `Sui | SuiGraphQL` — never `Sui | SuiGraphQL | Musicos | Partyos` — for a
-   * consumer that only asked for `Miso`.
-   *
-   * Fails with: `MisoNetworkMismatchError`, `MisoChainIdentifierMismatchError`
-   * (the client's `sui.network`/`sui.chainId` do not match `deployment`),
-   * plus whatever `Musicos.layer`/`Partyos.layer` fail with for a structurally
-   * invalid `deployment.protocol`/`deployment.partyos` (should not happen for
-   * an already-`normalizeMisoPlatformDeployment`-validated deployment).
-   */
   static readonly layer = (deployment: MisoPlatformDeployment): Layer.Layer<Miso, MisoLayerError, Sui | SuiGraphQL> =>
     Layer.effect(Miso, make(deployment)).pipe(
       Layer.provide(Musicos.layer({ deployment: deployment.protocol })),
       Layer.provide(Partyos.layer({ deployment: deployment.partyos })),
     );
 
-  /**
-   * `layer`, over `Musicos`/`Partyos` and `Sui`/`SuiGraphQL` the caller
-   * already provides — the shape `docs/extensions.md` calls `layerNoDeps` for
-   * a service that composes other extensions, spelled out for testing or a
-   * caller assembling every layer itself.
-   */
   static readonly layerNoDeps = (deployment: MisoPlatformDeployment): Layer.Layer<Miso, MisoNetworkMismatchError | MisoChainIdentifierMismatchError, Sui | SuiGraphQL | Musicos | Partyos> =>
     Layer.effect(Miso, make(deployment));
 
-  /**
-   * `layer`, reading `MISO_NETWORK` from the environment to pick this
-   * release's bundled manifest; unset falls back to `sui.network`.
-   *
-   * Fails with: `ConfigError`, `MisoPlatformDeploymentInvalidError` (an
-   * unbundled `MISO_NETWORK`), plus everything {@link layer} fails with.
-   */
   static readonly layerConfig: Layer.Layer<Miso, Config.ConfigError | MisoPlatformDeploymentInvalidError | MisoLayerError, Sui | SuiGraphQL> = Layer.unwrap(
     Effect.gen(function* () {
       const configuredNetwork = yield* Config.NonEmptyString("MISO_NETWORK").pipe(Config.option);
@@ -906,15 +751,6 @@ export class Miso extends Context.Service<Miso, MisoService>()("@misofm/platform
     }),
   );
 
-  /**
-   * The real service over a fixed manifest (the bundled testnet deployment
-   * unless `state.deployment` overrides it), skipping the exact-chain check
-   * `layer` performs — this is what lets a test provide any `Sui` fake
-   * without also faking a matching chain id. Compose with `layerExtensionTest`
-   * (or a merged `layerTest` for `Sui`) and a `SuiGraphQL` layer (e.g.
-   * `SuiGraphQL.layerUnavailable` when a test never reaches `read.*`/catalog
-   * GraphQL paths) from `sui-effect/testing`. Never fails.
-   */
   static readonly layerTest = (state: { readonly deployment?: MisoPlatformDeployment } = {}): Layer.Layer<Miso, never, Sui | SuiGraphQL> => {
     const deployment = state.deployment ?? MISO_PLATFORM_DEPLOYMENTS.testnet;
     return Layer.effect(Miso, makeUnchecked(deployment)).pipe(
@@ -924,7 +760,4 @@ export class Miso extends Context.Service<Miso, MisoService>()("@misofm/platform
   };
 }
 
-// `normalizeMisoPlatformDeployment` stays imported (not just re-exported) so
-// a future `layerConfig` `MISO_DEPLOYMENT` JSON-path addition has it in scope
-// without another import line to remember.
 export { normalizeMisoPlatformDeployment };

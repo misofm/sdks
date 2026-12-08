@@ -1,11 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The three GraphQL type-discovery reads, against a stubbed `SuiGraphQL`
-// client (no network) composed with the real `Sui` harness for the
-// follow-up Core read `getCompositionByShareType` / `getRecordingByShareType`
-// make.
-
 import { describe, expect, test } from "bun:test";
 import type { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { Effect, Layer } from "effect";
@@ -24,14 +19,12 @@ const RS = `${padded("e5")}::share::RecordingShare`;
 const COMPOSITION_ID = padded("c01");
 const RECORDING_ID = padded("e01");
 
-/** A stubbed `SuiGraphQLClient`: only `.query` is called by this module. */
 function stubGraphQL(respond: (variables: Record<string, unknown>) => { data?: unknown; errors?: ReadonlyArray<{ message: string }> }): SuiGraphQLClient {
   return {
     query: (options: { variables?: Record<string, unknown> }) => Promise.resolve(respond(options.variables ?? {})),
   } as unknown as SuiGraphQLClient;
 }
 
-/** Always rejects with `GraphQLUnavailable`, the way `SuiGraphQL.layerUnavailable` does. */
 const unavailableGraphQL: SuiGraphQLClient = {
   query: () => Promise.reject(new GraphQLUnavailable({ method: "query", reason: "no endpoint configured" })),
 } as unknown as SuiGraphQLClient;
@@ -108,8 +101,6 @@ describe("getRecordingByShareType", () => {
         objects: {
           pageInfo: { hasNextPage: false, endCursor: null },
           nodes: [
-            // Only one top-level type parameter: `extractTypeParams2` cannot
-            // split it. Must be skipped, not thrown, and not crash the read.
             { address: padded("bad1"), asMoveObject: { contents: { type: { repr: `${PACKAGE_ID}::recording::Recording<${RS}>` } } } },
             { address: RECORDING_ID, asMoveObject: { contents: { type: { repr: `${PACKAGE_ID}::recording::Recording<${RS}, ${CS}>` } } } },
           ],

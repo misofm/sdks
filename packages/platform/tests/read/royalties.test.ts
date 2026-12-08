@@ -20,8 +20,6 @@ function edge(cursor: string, digest: string, amount: string, timestamp = "2026-
       transaction: { digest },
       contents: {
         type: { repr: TYPE },
-        // Current RoyaltyClaimedEvent JSON retains the complete rich snapshot;
-        // the read projection intentionally selects only identity and reward.
         json: {
           pool_id: "0x1",
           stake_id: "0x2",

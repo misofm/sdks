@@ -4,7 +4,6 @@ export { RENDITIONS, type RenditionId };
 
 export interface TranscodeProfile {
   readonly segmentTargetMs?: number;
-  /** Optional consumer bound; it is not tied to any packaging format. */
   readonly maxSegmentsPerRendition?: number;
 }
 
@@ -19,11 +18,9 @@ export interface TranscodeRequest {
   readonly fileConcurrency?: number;
 }
 
-/** @internal Preparation is an implementation checkpoint, not publication metadata. */
 export interface PrepareRequest
   extends Omit<TranscodeRequest, "fileConcurrency"> {}
 
-/** @internal */
 export interface FinalizeRequest {
   readonly prepared: PreparedTranscode;
   readonly fresh?: boolean;
@@ -106,7 +103,6 @@ export interface TranscodeArtifact {
   readonly rootPath: string;
   readonly segmentTargetMs: number;
   readonly masterPlaylist: FileDescriptor;
-  /** Stable order: master, then each rendition's playlist, init, and segments. */
   readonly files: readonly FileDescriptor[];
   readonly renditions: readonly RenditionDescriptor[];
   readonly toolchain: ToolchainFingerprint;

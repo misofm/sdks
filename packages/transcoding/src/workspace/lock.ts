@@ -228,7 +228,6 @@ export const acquireWorkspaceLockPromise = async (
       await link(claimPath, path);
       await unlink(claimPath);
     } catch {
-      // Another owner has already installed a lock; retain the claim for audit.
     }
     throw locked(path, "Workspace lock changed during stale recovery");
   }

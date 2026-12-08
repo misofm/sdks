@@ -1,20 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Opinionated, atomic Miso catalog publication.
- *
- * Share packages and their registered Currency objects must already exist. This
- * builder then creates every declared Party, Composition, Recording, Track,
- * Release, extension, Vault plugin, Pressing, and Listing in one PTB. Share
- * allocation is explicit: callers may preserve raw address balances or create
- * holder Stakes, register them before a fresh pool is shared, and transfer the
- * registered objects. Fresh raw protocol capabilities never leave the
- * transaction: data extensions use them directly, Vault-only plugins are
- * configured while each new Vault is still owned, and only the selected direct
- * cap or VaultAdminCap is delivered.
- */
-
 import { Transaction, type TransactionObjectArgument } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 import {
@@ -96,7 +82,6 @@ const { composition, recording, release, track } = protocolContracts;
 
 export const MAX_ATOMIC_PUBLICATION_COMMANDS = 900;
 export const MAX_ATOMIC_PUBLICATION_INPUTS = 2048;
-/** Fixed protocol work-share supply: 100 million shares at six decimals. */
 const WORK_SHARE_SUPPLY = 100_000_000_000_000n;
 
 export interface PublicationCustody {
@@ -140,12 +125,6 @@ export interface PublicationComposition {
   readonly title: string;
   readonly royaltyRateBps: number;
   readonly shareRecipients: ShareRecipient[];
-  /**
-   * Defaults to `"balance"` (raw address balances) for SDK compatibility; the CLI
-   * selects `"stake"`. `"stake"` is required whenever `royaltyPool` is set, so
-   * every recipient's stake is registered in the publication PTB and the pool
-   * never starts without stakers.
-   */
   readonly shareDistribution?: "balance" | "stake";
   readonly custody: PublicationCustody;
   readonly credits?: PublicationCompositionCredit[];
@@ -156,16 +135,12 @@ type PublicationRecordingParent =
   | { readonly parentCompositionIndex: number; readonly parentCompositionId?: never }
   | { readonly parentCompositionIndex?: never; readonly parentCompositionId: string };
 
-/** One stem a Session V1 document references, paired with its Walrus blob. */
 export interface PublicationEngineSessionStem {
-  /** 32-byte SHA-256 of the stem's canonical PCM (engine STEM_IDENTITY_V1); bytes or 64 hex chars. */
   readonly digest: Uint8Array | string;
-  /** Unencrypted Walrus blob holding the stem's FLAC, as its on-chain `u256`. */
   readonly blobId: bigint | string;
 }
 
 export interface PublicationEngineSession {
-  /** Unencrypted Walrus blob holding the canonical Session V1 JSON, as its on-chain `u256`. */
   readonly sessionBlobId: bigint | string;
   readonly stems: readonly PublicationEngineSessionStem[];
 }
@@ -181,26 +156,16 @@ export type PublicationRecording = PublicationRecordingParent & {
   readonly shareTreasuryCapId: string;
   readonly compositionShareType: string;
   readonly shareRecipients: ShareRecipient[];
-  /**
-   * Defaults to `"balance"` (raw address balances) for SDK compatibility; the CLI
-   * selects `"stake"`. `"stake"` is required whenever `royaltyPool` is set, so
-   * every recipient's stake is registered in the publication PTB and the pool
-   * never starts without stakers.
-   */
   readonly shareDistribution?: "balance" | "stake";
   readonly custody: PublicationCustody;
   readonly credits?: PublicationRecordingCredit[];
   readonly royaltyPool?: { readonly currencyType: string };
-  /** Route the exact parent Composition royalty cut through this Recording's pool. */
   readonly routedStake?: true;
   readonly advisory?: "Explicit" | "NotExplicit" | "Cleaned";
-  /** Ordered genre object ids, primary first (1-6). */
   readonly genres?: string[];
   readonly languages?: PublicationRecordingLanguages;
   readonly master?: RecordingMasterInput;
-  /** Complete Walrus Quilt ID containing this Recording's streaming transcodes. */
   readonly streamingTranscodeQuiltId?: bigint | string;
-  /** This Recording's Miso Engine session: the Session V1 blob and every stem it plays. */
   readonly engineSession?: PublicationEngineSession;
 };
 
@@ -227,7 +192,6 @@ export interface PublicationRelease {
   readonly credits?: PublicationReleaseCredit[];
   readonly kind?: string;
   readonly description?: string;
-  /** Ordered genre object ids, primary first (1-6). */
   readonly genres?: string[];
   readonly dspLinks?: {
     readonly release?: DspLink[];
@@ -246,9 +210,7 @@ export interface PublicationRelease {
 }
 
 export interface PublicationPressing {
-  /** Positive edition number encoded as Move u16. */
   readonly edition: number;
-  /** Immutable positive u32 lifetime issuance ceiling. */
   readonly maxSupply: number;
   readonly listings: {
     readonly currencyType: string;
@@ -382,8 +344,6 @@ function publicationMaxSupply(value: number): number {
 }
 
 function compositionRoyaltyCut(royaltyRateBps: number): bigint {
-  // Atomic publication always allocates a non-zero Recording creator remainder.
-  // Lower-level routed-stake builders remain available for Move's 100% case.
   if (!Number.isInteger(royaltyRateBps) || royaltyRateBps <= 0 || royaltyRateBps >= 10_000) {
     throw new RangeError("routed stake requires parent royaltyRateBps from 1 to 9999");
   }
@@ -664,7 +624,6 @@ function publishReleaseObject(
   });
 }
 
-/** Build the complete post-share catalog graph as one atomic PTB. */
 export function publishAtomicCatalog(p: AtomicPublicationParams): Recipe {
   if (
     p.recordings.some((node) => node.streamingTranscodeQuiltId !== undefined) &&
@@ -724,8 +683,6 @@ export function publishAtomicCatalog(p: AtomicPublicationParams): Recipe {
       throw new Error(`${node.ref}: routed stake requires parent Composition Vault custody`);
     }
   });
-  // Runs after the routed-stake checks so their more specific messages win for
-  // routed publications; this is the general rule for every pooled work.
   for (const node of [...p.compositions, ...p.recordings]) {
     if (node.royaltyPool && node.shareDistribution !== "stake") {
       throw new Error(
@@ -1084,7 +1041,6 @@ export interface AtomicPublicationInspection {
   inputs: number;
 }
 
-/** Assemble without RPC access so callers can fail before publishing share packages. */
 export function inspectAtomicPublication(p: AtomicPublicationParams): AtomicPublicationInspection {
   const tx = new Transaction();
   publishAtomicCatalog(p)(tx);
@@ -1115,7 +1071,6 @@ export type PublicationAuthorityOut =
 
 export interface AtomicPublicationResult {
   digest: string;
-  /** Computation + storage - storage rebate, in MIST (`Executed.gasUsedTotal`). Can be negative. */
   gasUsed: bigint;
   parties: Record<string, { id: string; adminCapId: string; created: boolean; authority?: PublicationAuthorityOut }>;
   compositions: Record<string, { id: string; adminCapId: string; shareType: string; authority: PublicationAuthorityOut; royaltyPoolId?: string }>;
@@ -1124,7 +1079,6 @@ export interface AtomicPublicationResult {
   pressing?: { id: string; adminCapId: string; authority: PublicationAuthorityOut };
 }
 
-/** The single object of `type` this transaction created (`Executed.created`, exact tag). */
 function expectOneCreated(result: Executed, type: string, description: string): string {
   const matches = result.created(type);
   if (matches.length !== 1) throw new Error(`Expected one ${description} for ${type}; found ${matches.length}`);
@@ -1163,14 +1117,6 @@ function authorityOut(
   return { kind: "vault", ...found, capType, vaultPackageId };
 }
 
-/**
- * Parse one atomic publication using type identity plus lifecycle event
- * payloads.
- *
- * `result` is a sui-effect `Executed` (`Tx.run`'s success value) rather than
- * the predecessor's `PlatformExecResult` — never fails; a mismatch between
- * `p` and what the transaction actually did throws, exactly as it did before.
- */
 export function parseAtomicPublicationResult(
   p: AtomicPublicationParams,
   result: Executed,

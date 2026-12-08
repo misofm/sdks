@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Event decoders, mapped to the public camelCase event shapes in `types.ts`.
-// Every decoder takes either the raw event bytes or a sui-effect `Event`
-// (whose `.bcs` is the same bytes), and fails with `DecodeError` instead of
-// throwing — bytes that do not decode are a boundary failure like any other
-// `SuiSchema.decode` caller sees, not a special case for events.
-
 import { Effect, type Schema } from "effect";
 import { DecodeError, type Event } from "@unconfirmed/sui-effect";
 import { SuiSchema } from "@unconfirmed/sui-effect";
@@ -18,20 +12,11 @@ import type {
   ReleaseRegistryCreatedEvent,
 } from "./types.ts";
 
-/** Decodes either raw event bytes, or a sui-effect `Event` (its `.bcs`). */
 export interface EventDecoder<T> {
   (bytes: Uint8Array): Effect.Effect<T, DecodeError>;
   (event: Event): Effect.Effect<T, DecodeError>;
 }
 
-/**
- * A generated event codec's own `.name` is a `@local-pkg/…` source label,
- * never resolved to a real address (see `schema.ts`), so it cannot be
- * compared against a real event's `eventType` the way an object's tag can.
- * What this CAN still check, given only the `Event` overload: the
- * `module::EventName` suffix — package address and any generic type
- * arguments aside — which is exactly `bareEventType` strips down to.
- */
 export function bareEventType(eventType: string): string {
   const generic = eventType.indexOf("<");
   return generic === -1 ? eventType : eventType.slice(0, generic);
@@ -58,8 +43,6 @@ function eventDecoder<Raw, T>(codec: Schema.Codec<Raw, Uint8Array>, suffix: stri
   }) as EventDecoder<T>;
 }
 
-// === Composition ===
-
 export const parseCompositionPublishedEvent: EventDecoder<CompositionPublishedEvent> = eventDecoder(
   schema.compositionPublishedEventContent,
   "composition::CompositionPublishedEvent",
@@ -82,8 +65,6 @@ export const parseCompositionPublishedEvent: EventDecoder<CompositionPublishedEv
     createdAdminCapId: e.created_admin_cap_id,
   }),
 );
-
-// === Recording ===
 
 export const parseRecordingPublishedEvent: EventDecoder<RecordingPublishedEvent> = eventDecoder(
   schema.recordingPublishedEventContent,
@@ -110,8 +91,6 @@ export const parseRecordingPublishedEvent: EventDecoder<RecordingPublishedEvent>
   }),
 );
 
-// === Release ===
-
 export const parseReleasePublishedEvent: EventDecoder<ReleasePublishedEvent> = eventDecoder(
   schema.releasePublishedEventContent,
   "release::ReleasePublishedEvent",
@@ -134,7 +113,6 @@ export const parseReleasePublishedEvent: EventDecoder<ReleasePublishedEvent> = e
   }),
 );
 
-/** Decodes the singleton core release-registry creation event. */
 export const parseReleaseRegistryCreatedEvent: EventDecoder<ReleaseRegistryCreatedEvent> = eventDecoder(
   schema.releaseRegistryCreatedEventContent,
   "release::ReleaseRegistryCreatedEvent",

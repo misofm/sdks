@@ -1,15 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Golden vectors for the two party-creation recipes, built fully offline:
-// no client, no network, no object resolution. `fixtures/party.golden.json`
-// holds the exact sponsored TransactionData bytes and digests that
-// `createIndividualParty` / `createGroupParty` produced at
-// misofm/sdks@56af6a7 (the last release on the rc.112 stack); this test pins
-// that the Effect 4.0.x port builds byte-identical transactions, so a consumer
-// that reproduces them in another language (the Rust platform, platform-ts)
-// keeps matching.
-
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 import { describe, expect, test } from "bun:test";

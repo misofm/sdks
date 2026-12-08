@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The `Partyos` service, exercised on `sui-effect/testing`'s harness: the
-// real service over the in-memory `SuiCore`, no network, no mocks of our own
-// (`docs/extensions.md` §10).
-
 import { bcs } from "@mysten/sui/bcs";
 import { Transaction } from "@mysten/sui/transactions";
 import { describe, expect, test } from "bun:test";
@@ -93,14 +89,6 @@ describe("Partyos.getPartyById", () => {
   });
 
   test("SuiError.toJson does not throw on PartyNotFound and is JSON", () => {
-    // `SuiError.toJson`'s declared parameter type is the closed built-in
-    // taxonomy (`SuiErrorSchema`), and `PartyNotFound` is not a member of
-    // it, so — as observed here — it falls back to a generic `{ _tag,
-    // message }` shape rather than this error's own fields (`partyId`
-    // included). The cast is required because the declared type refuses an
-    // extension error outright; what this test actually protects is that
-    // calling it does not throw and the result is plain, JSON-safe data —
-    // the acceptance criterion this repo's issue states in words.
     const json = SuiError.toJson(new PartyNotFound({ partyId: PARTY_ID }) as never);
     expect(json["_tag"]).toBe("partyos/PartyNotFound");
     expect(() => JSON.stringify(json)).not.toThrow();
@@ -149,8 +137,6 @@ describe("Party schema round-trips (TestSchema.Asserts)", () => {
     const encoded = { _tag: "partyos/PartyNotFound" as const, partyId: PARTY_ID };
     const decoded = new PartyNotFound({ partyId: PARTY_ID });
     const asserts = new TestSchema.Asserts(PartyNotFound);
-    // Two-arg form: decoding produces a class instance (which also carries
-    // the plain `outcome` field), not the bare encoded object back.
     await asserts.decoding().succeed(encoded, decoded);
     await asserts.encoding().succeed(decoded, encoded);
   });
@@ -234,15 +220,9 @@ describe("group membership reads", () => {
       objects: [],
       dynamicFields: {
         [parent]: [
-          // The real MembershipKey — the only entry that should survive.
           fakeMembershipField(parent, `${PKG}::party::MembershipKey`, realGroup),
-          // Same key *name*, wrong package: `normalizeStructTag` parses fine
-          // but the tag does not match the bound deployment.
           fakeMembershipField(parent, `${OTHER_PKG}::party::MembershipKey`, foreignGroup),
-          // A sibling key type on the same parent.
           fakeMembershipField(parent, `${PKG}::party::PendingInviteKey`, realGroup),
-          // A primitive-typed key: `normalizeStructTag("u64")` throws, and
-          // must not turn into a defect (the regression this test guards).
           primitiveKeyField,
         ],
       },
@@ -261,8 +241,6 @@ describe("group membership reads", () => {
             $kind: "DynamicField",
             fieldId: padded("bad01"),
             type: `0x2::dynamic_field::Field<${PKG}::party::MembershipKey, bool>`,
-            // The type tag matches exactly, so this entry is decoded, not
-            // filtered — and the bytes are too short for a one-address tuple.
             name: { type: `${PKG}::party::MembershipKey`, bcs: new Uint8Array([1, 2, 3]) },
             valueType: "bool",
           },
@@ -298,7 +276,6 @@ describe("Partyos.tx", () => {
     );
     expect(commands.length).toBeGreaterThanOrEqual(9);
     expect(commands.some((c) => c.$kind === "MoveCall")).toBe(true);
-    // The foreign fragment's command is last and composes cleanly beside PartyOS's own.
     expect(commands[commands.length - 1]?.$kind).toBe("MoveCall");
   });
 });
@@ -411,10 +388,6 @@ describe("partyos(): the Promise face", () => {
         Effect.gen(function* () {
           const fake = yield* SuiCoreFake;
           const client = fake.client.$extend(partyos({ deployment: PARTYOS_TEST_DEPLOYMENT }));
-          // No `await client.partyos.$ready()` anywhere above: `warm` means
-          // these two members are the real thing the instant `$extend`
-          // returns, not a placeholder that only becomes real on the second
-          // call (the bug `docs/extensions.md` §7 names).
           const deployment = client.partyos.deployment;
           const recipe = client.partyos.tx.setName({ partyId: PARTY_ID, capId: MEMBER_ID, name: "New name" });
           const tx = new Transaction();
@@ -465,10 +438,6 @@ describe("partyos(): the Promise face", () => {
   });
 });
 
-// Type-level only (checked by `tsc`, not at runtime): every member of
-// `PartyosService` has an empty requirement channel. A member whose `R` is
-// not `never` would make `AllRequirements` below something other than
-// `never`, and the assignment would fail to typecheck.
 type RequirementsOf<F> = F extends (...args: ReadonlyArray<never>) => Effect.Effect<unknown, unknown, infer R>
   ? R
   : F extends Effect.Effect<unknown, unknown, infer R>

@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Structural gate for the single-PTB release publisher: every track is created
-// exactly once after the target id is derived, then the registry assembles and
-// core publishes the release.
-
 import { test, expect } from "bun:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { publishReleaseGraph } from "../src/release-graph.ts";

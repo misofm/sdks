@@ -1,23 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// Royalty claim history for one address, read from the GraphQL indexer's
-// event index. A claim is one transaction that emitted
-// `royalty_pool::pool::RoyaltyClaimedEvent` — one event per pool the
-// transaction swept — filtered by the transaction's sender, which stays the
-// wallet even when gas is sponsored, and which is the same whether the claim
-// went through `pool::claim_rewards` directly or through a routed stake sweep.
-//
-// The index is paged by event, newest last, and a page boundary can fall
-// inside a transaction. Each page returned here holds only complete claims:
-// when older events remain, the oldest transaction on the page is withheld
-// and the next cursor points just before the oldest kept one, so the next
-// page starts with the withheld transaction whole.
-//
-// The public indexers retain events for a bounded window (about four weeks at
-// the time of writing) while keeping transactions back to genesis, so a page
-// also reports the earliest checkpoint the index still covers. A caller can
-// tell "no older claims" from "no older index" with it.
 
 import { normalizeStructTag, normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 import { Effect } from "effect";
@@ -26,17 +8,8 @@ import { MalformedRoyaltyClaimedEventError } from "../errors.ts";
 import type { MisoConfig } from "./config.ts";
 import type { RoyaltyClaim, RoyaltyClaimEntry, RoyaltyClaimPage } from "./types.ts";
 
-/** The indexer caps event pages at 50. */
 export const ROYALTY_CLAIMS_PAGE_LIMIT = 50;
 
-/**
- * `GraphQLUnavailable` lets through, not folded into `TransportError` — see
- * `@misofm/musicos`'s own `queries.ts` for the same idiom: under
- * `SuiGraphQL.layerUnavailable`, every call rejects with the same
- * `GraphQLUnavailable` instance, and a caller that wants "no endpoint
- * configured" distinguished from "the endpoint answered badly" needs the
- * real tag rather than having it stand behind `cause`.
- */
 const graphqlError = (method: string) => (cause: unknown): GraphQLUnavailable | TransportError =>
   cause instanceof GraphQLUnavailable ? cause : TransportError.fromUnknown(method, cause);
 
@@ -78,13 +51,10 @@ interface ClaimsQueryResult {
 }
 
 export interface ListRoyaltyClaimsOptions {
-  /** Opaque cursor from a previous page's `nextCursor`; omit for the newest page. */
   before?: string | null;
-  /** Events per page, 1–50. Claims per page is at most this. */
   limit?: number;
 }
 
-/** `pkg::pool::RoyaltyClaimedEvent` — the generic name matches every `<Share, Currency>`. */
 export function royaltyClaimedEventType(config: MisoConfig): string {
   return `${config.protocol.royaltyPool}::pool::RoyaltyClaimedEvent`;
 }
@@ -121,14 +91,6 @@ function entryFromEvent(repr: string, json: unknown, digest: string): RoyaltyCla
   };
 }
 
-/**
- * One page of an address's royalty claims, newest first.
- *
- * Fails with `GraphQLUnavailable` when no GraphQL endpoint is configured,
- * `TransportError` when the indexer cannot be reached or rejects the query,
- * and `MalformedRoyaltyClaimedEventError` when an event of the configured
- * type does not carry the fields this package version expects.
- */
 export const listRoyaltyClaims = Effect.fn("listRoyaltyClaims")(function* (
   address: string,
   config: MisoConfig,
@@ -161,7 +123,6 @@ export const listRoyaltyClaims = Effect.fn("listRoyaltyClaims")(function* (
   const availableFrom = data?.serviceConfig?.availableRange?.first?.timestamp ?? null;
   const availableFromMs = availableFrom === null ? null : Date.parse(availableFrom);
 
-  // Group in index order (oldest first); a transaction's events are contiguous.
   const groups: Array<{ firstCursor: string; claim: RoyaltyClaim }> = [];
   for (const { cursor, node } of edges) {
     const digest = node.transaction?.digest;
@@ -194,12 +155,9 @@ export const listRoyaltyClaims = Effect.fn("listRoyaltyClaims")(function* (
   let kept = groups;
   if (hasOlder && groups.length > 0) {
     if (groups.length > 1) {
-      // The oldest group may continue past the page start; hand it back whole
-      // on the next page by starting that page just before the oldest kept one.
       kept = groups.slice(1);
       nextCursor = kept[0]!.firstCursor;
     } else {
-      // One transaction fills the whole page: continue before its first event.
       nextCursor = groups[0]!.firstCursor;
     }
   }

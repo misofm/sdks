@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Every own error musicos declares: round-trips through its schema (so it
-// survives a log line, an RPC response, or a journal entry the way
-// sui-effect's own errors do) and declares an `outcome`.
-
 import { describe, expect, test } from "bun:test";
 import { TestSchema } from "effect/testing";
 import { SuiAddress } from "@unconfirmed/sui-effect";

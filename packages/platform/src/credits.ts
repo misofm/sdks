@@ -1,33 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Contributor credits. A credit pairs a party with a display name and one or more
-// domain-specific roles (`miso_credit::credit::Credit<Role>`), attached to a work
-// via a dynamic field on the work's UID and gated by the work's admin cap. Three
-// first-party extensions carry the domain role vocabularies:
-//
-//   - composition_credits — writing credits (Composer, Lyricist, …), no level.
-//   - recording_credits    — production/performance credits (Producer, Vocalist,
-//                            Instrumentalist, …), each with an optional seniority
-//                            level; plus primary/featured artist designation.
-//   - release_credits      — top-line billing, exactly one role (Primary|Featured).
-//
-// A credit is built in-PTB from raw role constructor move-calls (the role enums
-// are closed — only the extension's `new_*_role` functions can mint them), wrapped
-// in `credit::new(display_name, roles)`, then attached with the extension's
-// `add_credit` (which borrows the work `&mut` via its cap-gated `uid_mut`).
-//
-// Writers mirror `cover.ts`: they return a `Recipe` and take explicit on-chain
-// package ids. Generic works (Composition, Recording) additionally require the
-// share coin type argument(s) so the `&mut Work<Share>` / `&AdminCap<Share>` calls
-// resolve.
-//
-// The role vocabularies below are the clearest case for why extensions ship from
-// the platform package: which roles exist, what they are called, and how many a
-// work may carry are editorial decisions Miso made. The protocol has no opinion
-// about any of it — it only provides the cap-gated `uid_mut` hook these attach
-// through.
-
 import { Effect, Option, Result } from "effect";
 import { bcs } from "@mysten/sui/bcs";
 import { deriveDynamicFieldID } from "@mysten/sui/utils";
@@ -73,9 +46,6 @@ function releaseAuthorityOf(input: ReleaseAuthorityInput): AdminCapAuthority {
   return directAdminCap(input.releaseAdminCapId);
 }
 
-// ── Role model ────────────────────────────────────────────────────────────────
-
-/** A composition writing role. `Custom` carries a free-form (validated) name. */
 export type CompositionRole =
   | {
       type:
@@ -88,7 +58,6 @@ export type CompositionRole =
     }
   | { type: "Custom"; name: string };
 
-/** Seniority/prominence level for a recording role. */
 export type RecordingRoleLevel =
   | "Additional"
   | "Assistant"
@@ -100,7 +69,6 @@ export type RecordingRoleLevel =
   | "Primary"
   | "Principal";
 
-/** Recording role base names that carry an optional level. */
 export type RecordingLeveledRoleType =
   | "Actor"
   | "Arranger"
@@ -131,12 +99,6 @@ export type RecordingLeveledRoleType =
   | "Speaker"
   | "Vocalist";
 
-/**
- * A recording production/performance role. Most roles take an optional `level`;
- * `Instrumentalist` also carries the instrument name; `Custom` carries a free-form
- * (validated) name; `ArtistsAndRepertoire` and `Copyist` are clerical and take no
- * level.
- */
 export type RecordingRole =
   | { type: RecordingLeveledRoleType; level?: RecordingRoleLevel }
   | { type: "Instrumentalist"; instrument: string; level?: RecordingRoleLevel }
@@ -144,11 +106,8 @@ export type RecordingRole =
   | { type: "ArtistsAndRepertoire" }
   | { type: "Copyist" };
 
-/** A release billing role — a release credit carries exactly one of these. */
 export type ReleaseRole = "Primary" | "Featured";
 
-// Role constructor lookups. Each generated `new_*_role` returns a thunk that adds
-// the constructor move-call; `tx.add` runs it and yields the role value.
 type RoleThunk = (tx: Transaction) => TransactionObjectArgument;
 type LevelCtor = (options: { package?: string }) => RoleThunk;
 type LeveledRoleCtor = (options: {
@@ -214,7 +173,6 @@ const RECORDING_LEVELED_ROLE_CTOR: Record<
   Vocalist: recordingPartyRole.newVocalistRole,
 };
 
-/** Builds an `Option<RecordingPartyRoleLevel>` argument for a role constructor. */
 function levelOption(
   tx: Transaction,
   pkg: string,
@@ -231,7 +189,6 @@ function levelOption(
   });
 }
 
-/** Builds one `CompositionPartyRole` value in the PTB. */
 function buildCompositionRole(
   tx: Transaction,
   pkg: string,
@@ -248,7 +205,6 @@ function buildCompositionRole(
   return tx.add(COMPOSITION_ROLE_CTOR[role.type]({ package: pkg }));
 }
 
-/** Builds one `RecordingPartyRole` value in the PTB. */
 function buildRecordingRole(
   tx: Transaction,
   pkg: string,
@@ -285,7 +241,6 @@ function buildRecordingRole(
   }
 }
 
-/** Builds one `ReleasePartyRole` value in the PTB. */
 function buildReleaseRole(
   tx: Transaction,
   pkg: string,
@@ -297,15 +252,6 @@ function buildReleaseRole(
       : releasePartyRole.newFeaturedRole;
   return tx.add(ctor({ package: pkg }));
 }
-
-// ── Client-side validation ────────────────────────────────────────────────────
-//
-// Mirrors the Move aborts so bad params fail fast (and readably) at the writer
-// call site instead of as an on-chain abort code:
-//   - miso_credit::credit::new — EEmptyString / EMaxDisplayNameLengthExceeded
-//     (display name non-empty, ≤200 BYTES of UTF-8) and ENoRoles / EDuplicateRoles.
-//   - composition_credits::add_credit — EMinRolesNotMet / EExceedsMaxRoles (1–5).
-//   - recording_credits::add_credit — EMinRolesNotMet / EExceedsMaxRoles (1–10).
 
 const MAX_DISPLAY_NAME_BYTES = 200;
 const MAX_COMPOSITION_ROLES = 5;
@@ -322,8 +268,6 @@ function assertDisplayName(fn: string, displayName: string): void {
   }
 }
 
-// Move rejects duplicates by full struct equality, so the duplicate key is the
-// role's complete identity: type + instrument + custom name + level.
 function roleKey(role: CompositionRole | RecordingRole): string {
   return JSON.stringify([
     role.type,
@@ -351,7 +295,6 @@ function assertRoles(
   }
 }
 
-/** Wraps built role values in a `miso_credit::credit::Credit<Role>`. */
 function buildCredit(
   tx: Transaction,
   misoCreditPackageId: string,
@@ -367,32 +310,18 @@ function buildCredit(
   });
 }
 
-// ── Writers ───────────────────────────────────────────────────────────────────
-
 interface AttachCompositionCreditParamsBase {
-  /** The `Composition` object to credit on. */
   compositionId: ObjectInput;
-  /** The `Party` being credited. */
   partyId: ObjectInput;
-  /** Human-readable name for the credit (≤200 bytes, non-empty). */
   displayName: string;
-  /** 1–5 writing roles; duplicates are rejected on-chain. */
   roles: CompositionRole[];
-  /** The composition's share coin type (the `CompositionShare` phantom). */
   compositionShareType: string;
-  /** `composition_credits` package id (roles + `add_credit`). */
   compositionCreditsPackageId: string;
-  /** `miso_credit` package id (home of `credit::new`). */
   misoCreditPackageId: string;
 }
 export type AttachCompositionCreditParams =
   AttachCompositionCreditParamsBase & CompositionAuthorityInput;
 
-/**
- * Adds a writing credit for a party on a composition. Throws (client-side,
- * mirroring the Move aborts) when `displayName` is empty or over 200 UTF-8
- * bytes, or `roles` is empty, has more than 5 entries, or contains duplicates.
- */
 export function attachCompositionCredit(
   p: AttachCompositionCreditParams,
 ): Recipe {
@@ -420,32 +349,18 @@ export function attachCompositionCredit(
 }
 
 interface AttachRecordingCreditParamsBase {
-  /** The `Recording` object to credit on. */
   recordingId: ObjectInput;
-  /** The `Party` being credited. */
   partyId: ObjectInput;
-  /** Human-readable name for the credit (≤200 bytes, non-empty). */
   displayName: string;
-  /** 1–10 production/performance roles; duplicates are rejected on-chain. */
   roles: RecordingRole[];
-  /** The recording's own share coin type (the `RecordingShare` phantom). */
   recordingShareType: string;
-  /** The parent composition's share coin type (the `CompositionShare` phantom). */
   compositionShareType: string;
-  /** `recording_credits` package id (roles + `add_credit`). */
   recordingCreditsPackageId: string;
-  /** `miso_credit` package id (home of `credit::new`). */
   misoCreditPackageId: string;
 }
 export type AttachRecordingCreditParams =
   AttachRecordingCreditParamsBase & RecordingAuthorityInput;
 
-/**
- * Adds a production/performance credit for a party on a recording. Throws
- * (client-side, mirroring the Move aborts) when `displayName` is empty or over
- * 200 UTF-8 bytes, or `roles` is empty, has more than 10 entries, or contains
- * duplicates (same type + instrument + custom name + level).
- */
 export function attachRecordingCredit(p: AttachRecordingCreditParams): Recipe {
   assertDisplayName("attachRecordingCredit", p.displayName);
   assertRoles("attachRecordingCredit", p.roles, MAX_RECORDING_ROLES);
@@ -471,25 +386,15 @@ export function attachRecordingCredit(p: AttachRecordingCreditParams): Recipe {
 }
 
 interface AddRecordingArtistParamsBase {
-  /** The `Recording` object. */
   recordingId: ObjectInput;
-  /** The `Party` to designate. Must already be credited on the recording. */
   partyId: ObjectInput;
-  /** The recording's own share coin type (the `RecordingShare` phantom). */
   recordingShareType: string;
-  /** The parent composition's share coin type (the `CompositionShare` phantom). */
   compositionShareType: string;
-  /** `recording_credits` package id. */
   recordingCreditsPackageId: string;
 }
 export type AddRecordingArtistParams =
   AddRecordingArtistParamsBase & RecordingAuthorityInput;
 
-/**
- * Designates an already-credited party as a primary artist on a recording. The
- * party must be credited first (via `attachRecordingCredit`) and not already a
- * primary or featured artist.
- */
 export function addRecordingPrimaryArtist(
   p: AddRecordingArtistParams,
 ): Recipe {
@@ -503,11 +408,6 @@ export function addRecordingPrimaryArtist(
   };
 }
 
-/**
- * Designates an already-credited party as a featured artist on a recording. The
- * party must be credited first (via `attachRecordingCredit`) and not already a
- * primary or featured artist.
- */
 export function addRecordingFeaturedArtist(
   p: AddRecordingArtistParams,
 ): Recipe {
@@ -522,26 +422,15 @@ export function addRecordingFeaturedArtist(
 }
 
 interface AddReleaseCreditParamsBase {
-  /** The `Release` object to credit on. */
   releaseId: ObjectInput;
-  /** The `Party` being credited. */
   partyId: ObjectInput;
-  /** Human-readable name for the credit (≤200 bytes, non-empty). */
   displayName: string;
-  /** The single billing role: `"Primary"` or `"Featured"`. */
   role: ReleaseRole;
-  /** `release_credits` package id (roles + `add_credit`). */
   releaseCreditsPackageId: string;
-  /** `miso_credit` package id (home of `credit::new`). */
   misoCreditPackageId: string;
 }
 export type AddReleaseCreditParams = AddReleaseCreditParamsBase & ReleaseAuthorityInput;
 
-/**
- * Adds a top-line billing credit (a single role) for a party on a release.
- * Throws (client-side, mirroring the Move aborts) when `displayName` is empty
- * or over 200 UTF-8 bytes. The single role is structural, so no role checks.
- */
 export function addReleaseCredit(p: AddReleaseCreditParams): Recipe {
   assertDisplayName("addReleaseCredit", p.displayName);
   return (tx) => {
@@ -562,38 +451,21 @@ export function addReleaseCredit(p: AddReleaseCreditParams): Recipe {
   };
 }
 
-// ── Reads ─────────────────────────────────────────────────────────────────────
-
-/** A normalized credit: the party, its display name, and its role labels. */
 export interface CreditView {
-  /** Object id of the credited `Party`. */
   partyId: string;
-  /** Human-readable name for the credit. */
   displayName: string;
-  /**
-   * Role labels (the `name()` semantics). For a recording `Instrumentalist` the
-   * instrument is included (`"Instrumentalist: Guitar"`); a recording role's level
-   * is appended in parentheses (`"Producer (Lead)"`).
-   */
   roles: string[];
 }
 
-/** A recording's credits, plus its primary/featured artist party ids. */
 export interface RecordingCreditsView {
   credits: CreditView[];
   primaryArtistIds: string[];
   featuredArtistIds: string[];
 }
 
-// A parsed closed-enum value: `{ $kind, [variant]: payload }`. Unit variants carry
-// `true`; data variants carry their parsed payload.
 type ParsedEnum = { $kind: string } & Record<string, unknown>;
 type ParsedLevel = ParsedEnum | null;
 
-// Credits are stored as a dynamic field on the work's UID under the extension's
-// `ExtensionKey()` — a positional struct with no fields, so Move's implicit
-// `dummy_field: bool` serializes to a single `false` byte. The stored object is a
-// `Field { id, name: <Key>, value: <Credits> }`.
 const CompositionCreditsField = bcs.struct("Field", {
   id: bcs.Address,
   name: compositionCredits.ExtensionKey,
@@ -631,13 +503,6 @@ interface CreditFieldTarget {
   fieldId: string;
 }
 
-/**
- * Fetch many derived credit fields through one chunked `sui.getObjects`.
- * Soft read: an id that fails to read (missing, deleted, unreachable) is
- * dropped from the returned map rather than failing the whole batch — the
- * predecessor `@misofm/effect`-era `getObjectsContent`'s behaviour, now via
- * `sui.getObjects`' per-item `Result` instead of a silently-dropping map.
- */
 const fetchCreditFields = Effect.fn("fetchCreditFields")(function* (
   targets: readonly CreditFieldTarget[],
 ): Effect.fn.Return<Map<string, Uint8Array>, TransportError, Sui> {
@@ -692,7 +557,6 @@ function releaseCreditTargets(
   }));
 }
 
-/** Deterministic dynamic-field id for a release's billing credits. */
 export function releaseCreditsFieldId(
   releaseId: string,
   releaseCreditsPackageId: string,
@@ -704,12 +568,6 @@ export function releaseCreditsFieldId(
   );
 }
 
-// The credits container shape, checked structurally against the parse output of
-// the generated bindings (their `$inferType`): the readers below pass
-// `<X>CreditsField.parse(...).value.credits` in WITHOUT casting, so a codegen
-// field rename (`contents`/`key`/`value`/`display_name`/`roles`, or the
-// `credits`/`primary_artist_ids`/`featured_artist_ids` fields at the call
-// sites) fails typecheck here instead of silently misparsing.
 type ParsedCreditsMap<Role> = {
   contents: { key: string; value: { display_name: string; roles: Role[] } }[];
 };
@@ -725,8 +583,6 @@ function creditViews<Role extends ParsedEnum>(
   }));
 }
 
-// `name()` semantics: the `$kind` is the canonical PascalCase token; `Custom`
-// carries the user-supplied name in its payload.
 function compositionRoleLabel(role: ParsedEnum): string {
   return role.$kind === "Custom" ? (role.Custom as string) : role.$kind;
 }
@@ -735,7 +591,6 @@ function releaseRoleLabel(role: ParsedEnum): string {
   return role.$kind;
 }
 
-/** Parse a fetched release-credit dynamic field. */
 export function parseReleaseCreditsContent(content: Uint8Array): CreditView[] {
   return creditViews(
     ReleaseCreditsField.parse(content).value.credits,
@@ -743,8 +598,6 @@ export function parseReleaseCreditsContent(content: Uint8Array): CreditView[] {
   );
 }
 
-// `name()` semantics plus the recording extras: the instrument (for
-// `Instrumentalist`) and the optional level, both surfaced into the label.
 function recordingRoleLabel(role: ParsedEnum): string {
   let base: string;
   let level: ParsedLevel = null;
@@ -766,8 +619,6 @@ function recordingRoleLabel(role: ParsedEnum): string {
       base = role.$kind;
       break;
     default: {
-      // A leveled variant's payload is `Option<Level>`: `None` parses to `true`
-      // (the unit-payload convention), `Some(level)` to the level enum object.
       base = role.$kind;
       const payload = role[role.$kind];
       level =
@@ -780,11 +631,6 @@ function recordingRoleLabel(role: ParsedEnum): string {
   return level ? `${base} (${level.$kind})` : base;
 }
 
-/**
- * Reads a composition's writing credits (the `composition_credits` extension), or
- * `null` if no credits field is attached.
- */
-/** Reads a composition's writing credits (the `composition_credits` extension). */
 export const getCompositionCredits = Effect.fn("getCompositionCredits")(function* (
   compositionId: string,
   compositionCreditsPackageId: string,
@@ -793,7 +639,6 @@ export const getCompositionCredits = Effect.fn("getCompositionCredits")(function
   return Option.fromNullishOr(byId[compositionId]);
 });
 
-/** Composition credits for many works in one Core bulk request. */
 export const getCompositionCreditsByIds = Effect.fn("getCompositionCreditsByIds")(function* (
   compositionIdsInput: readonly string[],
   compositionCreditsPackageId: string,
@@ -814,10 +659,6 @@ export const getCompositionCreditsByIds = Effect.fn("getCompositionCreditsByIds"
   return out;
 });
 
-/**
- * Reads a recording's credits plus its primary/featured artist party ids (the
- * `recording_credits` extension).
- */
 export const getRecordingCredits = Effect.fn("getRecordingCredits")(function* (
   recordingId: string,
   recordingCreditsPackageId: string,
@@ -826,7 +667,6 @@ export const getRecordingCredits = Effect.fn("getRecordingCredits")(function* (
   return Option.fromNullishOr(byId[recordingId]);
 });
 
-/** Recording credits for many works in one Core bulk request. */
 export const getRecordingCreditsByIds = Effect.fn("getRecordingCreditsByIds")(function* (
   recordingIdsInput: readonly string[],
   recordingCreditsPackageId: string,
@@ -848,10 +688,6 @@ export const getRecordingCreditsByIds = Effect.fn("getRecordingCreditsByIds")(fu
   return out;
 });
 
-/**
- * Reads a release's top-line billing credits (the `release_credits` extension).
- * Each credit has exactly one role.
- */
 export const getReleaseCredits = Effect.fn("getReleaseCredits")(function* (
   releaseId: string,
   releaseCreditsPackageId: string,
@@ -860,7 +696,6 @@ export const getReleaseCredits = Effect.fn("getReleaseCredits")(function* (
   return Option.fromNullishOr(byId[releaseId]);
 });
 
-/** Release billing credits for many releases in one Core bulk request. */
 export const getReleaseCreditsByIds = Effect.fn("getReleaseCreditsByIds")(function* (
   releaseIdsInput: readonly string[],
   releaseCreditsPackageId: string,

@@ -65,7 +65,6 @@ test("segment targets stretch from the default toward the ceiling, then refuse",
   const longest = maxTrackDurationMs();
   expect(chooseSegmentTargetMs(longest)).toBeLessThanOrEqual(MAX_SEGMENT_TARGET_MS);
   expect(chooseSegmentTargetMs(longest + 1)).toBeUndefined();
-  // Roughly 36 minutes at the 10 s ceiling and 219 segments.
   expect(longest).toBeGreaterThan(36 * 60_000);
   expect(longest).toBeLessThan(37 * 60_000);
   expect(chooseSegmentTargetMs(0)).toBeUndefined();

@@ -1,14 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// Artist reads: a `Party` plus every extension attached to its UID.
-//
-// The artist page is the clearest case for this whole layer. Its data lives in
-// separate dynamic fields, each its own package and read — party, profile, ctas,
-// genres, links, roles, and tags. Here they are one call, resolved once, cached
-// once.
-//
-// `roles` and `tags` are opt-in via `include`.
 
 import { Effect, Option, Result } from "effect";
 import { ObjectId, Sui, type TransportError } from "@unconfirmed/sui-effect";
@@ -24,25 +15,16 @@ import type {
   PartySummary,
 } from "./types.ts";
 
-/** Optional sub-resources — read only when asked for. */
 export type ArtistInclude = "roles" | "tags";
 
 export interface GetArtistOptions {
   include?: readonly ArtistInclude[];
 }
 
-/** Public avatar URL for a party (served from the API's R2 lane; 404 when unset). */
 export function partyAvatarUrl(apiBaseUrl: string, partyId: string): string {
   return `${apiBaseUrl.replace(/\/+$/, "")}/parties/${encodeURIComponent(partyId)}/avatar`;
 }
 
-/**
- * Builds the bound `Partyos` for `config.partyos`, provides it, and hands
- * back the effect it wraps — the "converting an existing facade" idiom from
- * sui-effect's `docs/extensions.md`, applied at function granularity: a
- * standalone read composes a sibling extension's own `layer(...)` internally
- * so its own requirement channel stays `Sui`, not `Sui | Partyos`.
- */
 function withPartyos<A, E>(
   config: MisoConfig,
   effect: (partyos: Partyos["Service"]) => Effect.Effect<A, E, Sui>,
@@ -53,11 +35,6 @@ function withPartyos<A, E>(
   }).pipe(Effect.provide(Partyos.layer({ deployment: config.partyos })));
 }
 
-/**
- * An artist page, fully resolved. Fails only if the PARTY itself can't be read —
- * every extension is optional by design (a party with no profile set is a new
- * party, not a broken one), so each decoration read falls back to its empty value.
- */
 export const getArtistProfile = Effect.fn("getArtistProfile")(function* (
   partyId: string,
   config: MisoConfig,
@@ -109,7 +86,6 @@ export const getArtistProfile = Effect.fn("getArtistProfile")(function* (
   };
 });
 
-/** Group members with names resolved. A member that fails to read is dropped. */
 const resolveMembers = Effect.fn("resolveMembers")(function* (
   memberIds: readonly string[],
   config: MisoConfig,
@@ -127,7 +103,6 @@ const resolveMembers = Effect.fn("resolveMembers")(function* (
   });
 });
 
-/** Name + kind for many parties at once. Ids that don't resolve are omitted. */
 export const getPartySummaries = Effect.fn("getPartySummaries")(function* (
   ids: readonly string[],
   config: MisoConfig,

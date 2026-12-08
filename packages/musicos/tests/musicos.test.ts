@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The `Musicos` service's own tests: the real service, over the real `Sui`,
-// over the in-memory `SuiCore`. No network, no mocks of our own — everything
-// comes from `sui-effect/testing`.
-
 import { describe, expect, test } from "bun:test";
 import { bcs } from "@mysten/sui/bcs";
 import type { SuiClientTypes } from "@mysten/sui/client";
@@ -80,11 +76,6 @@ const script = {
       content: composition.CompositionAdminCap.serialize({ id: COMPOSITION_ADMIN_CAP_ID }).toBytes(),
     },
     {
-      // A malformed on-chain type: no type parameter at all. `getCompositionById`
-      // still matches it (a bare expected tag compares address::module::name
-      // only, so it is agnostic to whether the actual type carries
-      // parameters), but `getCompositionShareType`'s `extractTypeParam` has
-      // nothing to extract and must fail typed, not throw a defect.
       objectId: PARAMETERLESS_COMPOSITION_ID,
       type: `${PACKAGE_ID}::composition::Composition`,
       version: 1n,
@@ -321,7 +312,6 @@ describe("Musicos: Release", () => {
     );
     expect(rel.title).toBe("My Release");
     expect(String(registry.id)).toBe(RELEASE_REGISTRY_ID);
-    // `ReleaseAdminCap` now decodes `releaseId` from BCS content directly.
     expect(cap.releaseId).toBe(RELEASE_ID);
   });
 
@@ -400,8 +390,6 @@ describe("Musicos: the version the fake serves is the version the extension read
         return [before.id, after.id];
       }),
     );
-    // The content is unchanged by a bare version bump; asserting on a
-    // downstream read (not just the raw envelope) is the point.
     expect(versions).toEqual([COMPOSITION_ID, COMPOSITION_ID]);
   });
 });

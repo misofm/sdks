@@ -30,7 +30,6 @@ import { derivePartyAdminCapId } from "@misofm/partyos";
 import { Schema } from "effect";
 import { Executed } from "@unconfirmed/sui-effect";
 
-/** One `changedObjects` entry for a freshly created object, `Executed`'s encoded shape. */
 function createdChange(objectId: string) {
   return {
     objectId,
@@ -46,7 +45,6 @@ function createdChange(objectId: string) {
   };
 }
 
-/** Builds a real `Executed` from the fields this suite's tests care about. */
 function buildExecuted(input: {
   readonly digest?: string;
   readonly gasUsed?: string;
@@ -701,8 +699,6 @@ test("atomic result parsing maps canonical Vault events without requiring top-le
     [recordingPoolId]: `${deployment.packages.royaltyPool}::pool::RoyaltyPool<${SHARE_2},0x2::sui::SUI>`,
     [routedStakeId]: `${deployment.packages.routedStake}::routed_stake::RoutedStake<${SHARE_2},${SHARE_1}>`,
   };
-  // A foreign package's same-named event must neither decode nor override
-  // the configured Vault's custody mapping (the bytes are deliberately invalid).
   events.push({
     eventType: `0xdead::vault::VaultCreatedEvent<0x1::cap::Cap>`,
     bcs: new Uint8Array([255]),

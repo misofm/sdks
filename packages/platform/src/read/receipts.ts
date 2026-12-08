@@ -1,24 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// What one record sale actually was, read back from its transaction.
-//
-// The transaction digest plus Record ID is the receipt's identity: everything shown is
-// re-derived from chain state, so a receipt link survives a refresh, a deep link,
-// or a share to another device. `listing::purchase` emits `RecordSoldEvent` carrying
-// the copy that was minted, its number in the run, and what the buyer paid.
-//
-// Two reads, in order, because a receipt is opened at two very different ages:
-//   fullnode  the fresh path — usually the instant the transaction lands, possibly
-//             before this node has it, hence `waitForTransaction`.
-//   indexer   the old path — GraphQL keeps transactions the fullnode has pruned.
-//             This is what makes a months-old receipt link still open.
-//
-// Where the money goes is PRESENTATIONAL, not a second on-chain fact: `purchase`
-// forwards the whole payment to the release's funds accumulator (there is no
-// platform fee), and the royalty layer splits it downstream by the same terms this
-// read walks. We show the buyer that arithmetic, in the same truncating integer
-// math the chain does.
 
 import * as listingContract from "../contracts/record_shop/listing.ts";
 import { extractTypeParams2, Musicos, type MusicosDeploymentInvalid, type MusicosService, type MusicosWorkNotFound } from "@misofm/musicos";
@@ -45,32 +26,15 @@ import { getWorkAddressesByShareTypes } from "./works.ts";
 const BPS = 10_000n;
 const U64_MAX = (1n << 64n) - 1n;
 
-/** `record_shop::listing::RecordSoldEvent<Currency>`. */
 const RECORD_SOLD_EVENT_NAME = "listing::RecordSoldEvent";
 
-/**
- * How long to wait for the fullnode to have the transaction before falling back
- * to the indexer. Propagation is p95 ~330ms, so this only ever runs long for a
- * digest the node genuinely doesn't have.
- */
 const FULLNODE_WAIT_MS = 5_000;
 
-/** Composition royalty rate (bps) per recording id. Sparse — an unresolved parent has no entry. */
 type CompositionRates = Record<string, number | undefined>;
 
-/**
- * `GraphQLUnavailable` lets through, not folded into `TransportError` — see
- * `@misofm/musicos`'s own `queries.ts` (and `read/royalties.ts`) for the
- * same idiom.
- */
 const graphqlError = (method: string) => (cause: unknown): GraphQLUnavailable | TransportError =>
   cause instanceof GraphQLUnavailable ? cause : TransportError.fromUnknown(method, cause);
 
-/**
- * Builds `Musicos.layer({ deployment: { packageId } })`, provides it, and
- * hands back the effect it wraps — see `../catalog.ts`'s `withMusicos` for
- * the same idiom (kept file-local; see `docs/CONVERSION-STATUS.md`).
- */
 function withMusicos<A, E>(
   packageId: string,
   effect: (musicos: MusicosService) => Effect.Effect<A, E, Sui>,
@@ -103,13 +67,9 @@ function priceFromRichFields(
     : { kind: pricingIsFixed ? "fixed" : "floor", amount: amount.toString() };
 }
 
-/** Decode a Move `vector<u8>` containing a UTF-8 defining type name. */
 function utf8ByteVector(value: unknown): string | null {
   let bytes: number[];
   if (typeof value === "string") {
-    // GraphQL's MoveValue JSON projects vector<u8> as standard padded Base64.
-    // Require the canonical spelling and round-trip it before accepting it;
-    // arbitrary strings are never interpreted as a type name.
     if (value.length === 0 || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return null;
     try {
       const binary = atob(value);
@@ -163,10 +123,6 @@ function validPricingRelationship(purchasePrice: bigint, pricing: Price): boolea
     : purchasePrice >= configured;
 }
 
-/**
- * The event's JSON projection — the fallback for transports that surface `json`
- * but no BCS. Field names are the Move ones (snake_case).
- */
 function saleFromJson(
   json: Record<string, unknown>,
   currencyType: string,
@@ -212,13 +168,6 @@ function saleFromJson(
   };
 }
 
-/**
- * Whether `eventType` is this deployment's `listing::RecordSoldEvent<Currency>`.
- *
- * Event BCS is structural, so a same-shaped event from another package must never
- * be decoded as a Miso sale. Normalize both package/type tags and require exactly
- * one (possibly nested) currency type argument.
- */
 export function recordSoldCurrencyType(
   eventType: string,
   recordShopPackageId: string,
@@ -255,10 +204,6 @@ export function isRecordSoldEventType(
   return recordSoldCurrencyType(eventType, recordShopPackageId) !== null;
 }
 
-/**
- * The sale a transaction recorded, or null if it emitted none. BCS is the stable
- * shape (a JSON projection's field names vary by transport), so it is tried first.
- */
 export function findRecordSales(
   events: {
     eventType: string;
@@ -275,7 +220,6 @@ export function findRecordSales(
     );
     if (!currencyType) continue;
     try {
-      // Currency is the event's phantom type argument in this generation.
       const s = listingContract.RecordSoldEvent.parse(e.bcs);
       if (listingContract.RecordSoldEvent.serialize(s).toBytes().length !== e.bcs.length) {
         throw new MalformedRecordSoldEventError({ reason: "RecordSoldEvent has unexpected trailing bytes" });
@@ -303,7 +247,6 @@ export function findRecordSales(
       });
       continue;
     } catch (error) {
-      // Never reinterpret malformed canonical BCS through a looser JSON view.
       if (e.bcs.length > 0) {
         if (error instanceof MalformedRecordSoldEventError) throw error;
         throw new MalformedRecordSoldEventError({
@@ -318,7 +261,6 @@ export function findRecordSales(
   return sales;
 }
 
-/** Select one canonical sale by its Record ID. Selection is always explicit. */
 export function findRecordSale(
   events: Parameters<typeof findRecordSales>[0],
   recordShopPackageId: string,
@@ -330,7 +272,6 @@ export function findRecordSale(
   ) ?? null;
 }
 
-/** Every canonical sale, read from the fullnode in event order. */
 const salesFromFullnode = Effect.fn("salesFromFullnode")(function* (
   txDigest: string,
   config: MisoConfig,
@@ -340,10 +281,6 @@ const salesFromFullnode = Effect.fn("salesFromFullnode")(function* (
   Sui
 > {
   const sui = yield* Sui;
-  // The mechanical tier's raw `waitForTransaction`: `Sui`'s opinionated tier
-  // has no timeout-bearing wait convenience of its own, so this reaches
-  // `sui.core` directly, per sui-effect's docs/extensions.md ("reach for it
-  // directly only for a field or method Sui does not expose").
   const result = yield* sui.core.waitForTransaction({
     digest: txDigest,
     include: { events: true },
@@ -353,7 +290,6 @@ const salesFromFullnode = Effect.fn("salesFromFullnode")(function* (
     return yield* new ReceiptNotFoundError({ digest: txDigest });
   }
   const sales = requireRecordSalesDeployment(config.recordSales);
-  // `findRecordSales` only ever throws `MalformedRecordSoldEventError`.
   const found = yield* Effect.try({
     try: () => findRecordSales(result.Transaction.events, sales.recordShopPackageId),
     catch: (cause) => cause as MalformedRecordSoldEventError,
@@ -380,7 +316,6 @@ interface TxEventsResult {
   } | null;
 }
 
-/** Every canonical sale, read from the GraphQL indexer in event order. */
 const salesFromIndexer = Effect.fn("salesFromIndexer")(function* (
   txDigest: string,
   config: MisoConfig,
@@ -447,17 +382,6 @@ const salesFromChain = Effect.fn("salesFromChain")(function* (
   );
 });
 
-/**
- * Each recording's parent composition royalty rate, in basis points, keyed by
- * recording id.
- *
- * A `Recording<RecordingShare, CompositionShare>` names its parent by SHARE TYPE,
- * not by id, so the hop is: recording type tag → composition share type →
- * (GraphQL) composition id → (Core) the composition's `royaltyRate`.
- *
- * Best-effort by design: any failure returns the rates resolved so far, and the
- * receipt drops to a track-level breakdown rather than failing the whole page.
- */
 const compositionRatesByRecording = Effect.fn("compositionRatesByRecording")(function* (
   recordingIds: string[],
   config: MisoConfig,
@@ -474,7 +398,6 @@ const compositionRatesByRecording = Effect.fn("compositionRatesByRecording")(fun
       const [, compositionShareType] = extractTypeParams2(object.type);
       shareTypeByRecording[object.id] = compositionShareType;
     } catch {
-      // A recording type we can't read the parent off — skip this track.
     }
   }
 
@@ -502,12 +425,6 @@ const compositionRatesByRecording = Effect.fn("compositionRatesByRecording")(fun
   return rates;
 });
 
-/**
- * Split `paid` across the release's tracks by their `splitBps`, then split each
- * track's share between its composition and its recording. All BigInt — the same
- * truncating integer math the on-chain royalty layer does, so the numbers shown
- * are the numbers paid.
- */
 export function breakdown(
   tracks: PressingDetail["release"]["tracks"],
   paid: string,
@@ -530,14 +447,6 @@ export function breakdown(
   });
 }
 
-/**
- * The receipt for `txDigest`. The event identifies the exact immutable Pressing
- * and Listing; callers cannot accidentally reinterpret a Pressing id as an
- * obsolete sale-object id.
- *
- * The sale identifies the Pressing before its detail is fetched. `null` only when
- * that immutable Pressing cannot be read; it is never superseded or destroyed.
- */
 type ReceiptError =
   | ReceiptNotFoundError
   | RecordPurchaseNotFoundError
@@ -560,7 +469,6 @@ const hydratePurchaseReceipt = Effect.fn("hydratePurchaseReceipt")(function* (
   const detail = yield* getPressingDetail(sale.pressingId, config);
   if (!detail) return null;
 
-  // Best-effort: a failed composition lookup costs the sub-rows, not the page.
   const rates = yield* compositionRatesByRecording(
     detail.release.tracks.map((t) => t.recording.id),
     config,
@@ -574,7 +482,6 @@ const hydratePurchaseReceipt = Effect.fn("hydratePurchaseReceipt")(function* (
   };
 });
 
-/** Read and hydrate every canonical Record sale in transaction event order. */
 export const getPurchaseReceipts = Effect.fn("getPurchaseReceipts")(function* (
   txDigest: string,
   config: MisoConfig,
@@ -589,8 +496,6 @@ export const getPurchaseReceipts = Effect.fn("getPurchaseReceipts")(function* (
   return hydrated as PurchaseReceipt[];
 });
 
-/** Read one canonical receipt selected by its Record ID. Selection is mandatory:
- * one transaction may purchase multiple Records from the same Pressing. */
 export const getPurchaseReceipt = Effect.fn("getPurchaseReceipt")(function* (
   txDigest: string,
   recordId: string,

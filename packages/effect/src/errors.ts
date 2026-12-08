@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The shared error vocabulary for every `@misofm/*` SDK. Every failure a caller
-// might need to act on is a `Schema.TaggedError`, carrying the fields needed to
-// act (object id, type, package, cause) rather than a bare message. Foreign
-// failures (RPC rejections, thrown parsers) are wrapped with `cause: Schema.Defect()`
-// so the original error is preserved but not part of the typed contract.
-
 import { Schema } from "effect";
 import type { SuiClientTypes } from "@mysten/sui/client";
 

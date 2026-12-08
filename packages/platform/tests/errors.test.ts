@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// `src/errors.ts`'s own taxonomy: every class is a `Schema.TaggedError`
-// declaring `outcome` (per `docs/extensions.md` §2), and `SuiError.toJson`
-// works on a platform-owned error the same way it does on sui-effect's own
-// (B4, misofm/sdks#35 verification — the acceptance criterion this
-// package's own errors had no test for).
-
 import { describe, expect, test } from "bun:test";
 import { SuiError } from "@unconfirmed/sui-effect";
 import {

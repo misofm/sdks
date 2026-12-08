@@ -1,16 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Composed catalog reads.
-//
-// `@misofm/musicos` exposes one-question reads: fetch an object by id, list the
-// caps an address owns, resolve a share type to its work. Stitching several of
-// those together to answer a PRODUCT question — "show me everything this artist
-// administers" — is orchestration, and it lives here for the same reason the
-// opinionated publish flows do: it picks a traversal strategy, decides how much
-// to fetch, and chooses a concurrency/rate-limit tradeoff. Those are platform
-// calls, not protocol facts.
-
 import { Effect, Result } from "effect";
 import {
   extractTypeParams2,
@@ -32,11 +22,8 @@ import {
 } from "./credits.ts";
 
 export interface GetReleaseTrackCreditsOptions {
-  /** Core Miso package that defines Composition and Recording. */
   misoPackageId: string;
-  /** Package that defines the composition_credits extension key. */
   compositionCreditsPackageId: string;
-  /** Package that defines the recording_credits extension key. */
   recordingCreditsPackageId: string;
 }
 
@@ -51,15 +38,6 @@ const EMPTY_RECORDING_CREDITS: RecordingCreditsView = {
   featuredArtistIds: [],
 };
 
-/**
- * Builds `Musicos.layer({ deployment: { packageId } })`, provides it, and
- * hands back the effect it wraps — sui-effect's "converting an existing
- * facade" idiom (`docs/extensions.md`) applied at function granularity, so a
- * standalone catalog read composes the sibling `@misofm/musicos` extension
- * internally and its own requirement channel stays `Sui`, never
- * `Sui | Musicos`. This is what a non-facade consumer (the crank service,
- * this module itself) uses in place of a bound `Miso.protocol`.
- */
 function withMusicos<A, E>(
   packageId: string,
   effect: (musicos: MusicosService) => Effect.Effect<A, E, Sui>,
@@ -70,16 +48,6 @@ function withMusicos<A, E>(
   }).pipe(Effect.provide(Musicos.layer({ deployment: { packageId } })));
 }
 
-/**
- * Composition and recording credits for every track on a release, keyed by
- * recording id.
- *
- * The read follows the chain's actual object graph instead of release credits:
- * Release -> Recording -> Composition. Recording credit fields and recording
- * type parameters are fetched together for every track. Composition addresses
- * are then resolved concurrently, deduplicated, and all composition credit
- * fields are fetched concurrently as well.
- */
 export const getReleaseTrackCredits = Effect.fn("getReleaseTrackCredits")(function* (
   releaseId: string,
   options: GetReleaseTrackCreditsOptions,
@@ -95,11 +63,6 @@ export const getReleaseTrackCredits = Effect.fn("getReleaseTrackCredits")(functi
   );
 });
 
-/**
- * Composition and recording credits for the supplied recordings, keyed by
- * recording id. This form is intended for consumers that already loaded a
- * release and do not need to fetch it again.
- */
 export const getTrackCreditsByRecordingIds = Effect.fn("getTrackCreditsByRecordingIds")(function* (
   recordingIdsInput: readonly string[],
   options: GetReleaseTrackCreditsOptions,
@@ -114,9 +77,6 @@ export const getTrackCreditsByRecordingIds = Effect.fn("getTrackCreditsByRecordi
   const sui = yield* Sui;
   const [recordingCreditsById, recordingObjects] = yield* Effect.all([
     getRecordingCreditsByIds(recordingIds, options.recordingCreditsPackageId),
-    // A hard read: every id must resolve, same as the predecessor's
-    // `object instanceof Error) throw object` — a typed BatchItemError now,
-    // not a defect (sui-effect's `getObjectsStrict`).
     sui.getObjectsStrict(recordingIds.map((id) => ObjectId.make(id))),
   ]);
   const recordingReads = recordingObjects.map((object) => {
@@ -168,15 +128,6 @@ export interface GetAdministeredRecordingsOptions {
   concurrency?: number;
 }
 
-/**
- * Every `Recording` administered by `owner`.
- *
- * Three bounded stages: list the owner's `RecordingAdminCap`s, resolve every
- * share type in one aliased GraphQL query, then batch-fetch the recordings.
- * A recording id that fails to resolve is dropped rather than failing the
- * whole read (the predecessor's behaviour, now via `sui.getObjects`' per-item
- * `Result` instead of a silently-dropping map).
- */
 export const getAdministeredRecordings = Effect.fn("getAdministeredRecordings")(function* (
   owner: string,
   misoPackageId: string,

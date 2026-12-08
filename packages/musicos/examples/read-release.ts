@@ -1,16 +1,10 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Two consumers of `@misofm/musicos`, side by side: Effect code composing
-// `Musicos` directly, and Promise code through the derived `musicos()` face.
-// Typechecked (see `../tsconfig.json`'s `include`); never run.
-
 import { SuiGrpcClient } from "@mysten/sui/grpc"
 import { Effect } from "effect"
 import { ObjectId, Sui, SuiCore, SuiAddress } from "@unconfirmed/sui-effect"
 import { Musicos, musicos } from "../src/index.ts"
-
-// --- Effect ---
 
 const readRelease = (releaseId: ObjectId, registryId: ObjectId) =>
   Effect.gen(function* () {
@@ -26,8 +20,6 @@ export const runEffect = (releaseId: ObjectId, registryId: ObjectId, baseUrl: st
     Effect.provide(Sui.layerNoDeps),
     Effect.provide(SuiCore.layerGrpc({ network: "testnet", baseUrl }))
   )
-
-// --- Promise ---
 
 export const runPromise = async (
   releaseId: string,

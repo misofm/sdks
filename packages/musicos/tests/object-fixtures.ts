@@ -1,10 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// The v1 core keeps creation-only values in the raw Initialized enum variant
-// so `new` and `publish` can remain atomic. The public domain state deliberately
-// exposes only the lifecycle tag, so object fixtures use neutral payloads.
-
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
 
 export const initializedCompositionState = () => ({

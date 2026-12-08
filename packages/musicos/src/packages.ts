@@ -1,14 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Package-bound generated APIs.
- *
- * `@mysten/codegen` intentionally emits `@local-pkg/*` source labels. This
- * adapter replaces those labels with the exact addresses from a complete Miso
- * deployment manifest, so applications never have to hand-write a Move target.
- */
-
 import { normalizeMisoDeployment, type MisoDeployment } from "./deployments.ts";
 
 import * as composition from "./contracts/musicos/composition.ts";
@@ -24,19 +16,16 @@ type BoundMoveFunction<F> = F extends (options: infer Options) => infer Result
 type BoundModule<M extends object, Removed extends PropertyKey> = {
   [Key in Exclude<keyof M, Removed>]: BoundMoveFunction<M[Key]>;
 };
-/** Generated modules mix BCS constants with transaction-builder functions. */
 type CodecModule<M extends object> = {
   [Key in keyof M as M[Key] extends (...args: never[]) => unknown ? never : Key]: M[Key];
 };
 
-/** BCS-only projection: never leak Move-call builders into the `bcs` namespace. */
 function codecsOnly<M extends object>(mod: M): CodecModule<M> {
   return Object.fromEntries(
     Object.entries(mod).filter(([, value]) => typeof value !== "function"),
   ) as CodecModule<M>;
 }
 
-/** Defaults a generated module's optional `package` field to `packageId`. */
 export function bindModulePackage<
   M extends object,
   K extends readonly (keyof M)[] = readonly [],
@@ -60,25 +49,12 @@ export function bindModulePackage<
   return bound as BoundModule<M, K[number]>;
 }
 
-/**
- * Public Move functions that return references. A PTB can borrow internally,
- * but a Move-call command result cannot carry a reference to a later command.
- * Keep them out of `call`; use object/dynamic-field BCS queries instead.
- */
 export const REF_RETURNING_CALLS = {
   composition: ["title", "uid", "uidMut"],
   recording: ["uid", "uidMut"],
   release: ["title", "tracks", "uid", "uidMut"],
 } as const;
 
-/**
- * All generated functions and BCS codecs bound to one full, verified deployment.
- *
- * The `call` namespaces construct only caller-owned PTB commands. They neither
- * set gas nor sign/execute. Query dynamic fields directly rather than using a
- * Move function whose return type is a reference: PTB command outputs cannot
- * carry references.
- */
 export class MisoPackageBindings {
   readonly deployment: MisoDeployment;
 
@@ -98,7 +74,6 @@ export class MisoPackageBindings {
     };
   }
 
-  /** Generated BCS codecs, grouped with the same ownership boundary as `call`. */
   get bcs() {
     return {
       core: {
@@ -111,7 +86,6 @@ export class MisoPackageBindings {
   }
 }
 
-/** Construct complete package bindings from an explicit verified manifest. */
 export function misoPackages(deployment: MisoDeployment): MisoPackageBindings {
   return new MisoPackageBindings(deployment);
 }

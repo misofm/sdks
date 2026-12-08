@@ -36,15 +36,6 @@ export const MISO_AUTH_HEADERS = {
   issuedAt: "X-Sui-Issued-At",
 } as const;
 
-/**
- * The small set of platform mutations that use the account challenge. Keep
- * this list explicit: accepting every mutation under `/v1` would let a caller
- * reuse this signer for an unrelated endpoint with the same bearer token.
- *
- * The `/platform` spellings are temporary migration targets. Their path is
- * passed through byte-for-byte to the challenge and signature verifier so a
- * legacy client keeps signing the path it actually sends.
- */
 const SUPPORTED_AUTHORIZATION_TARGETS: ReadonlyArray<readonly [string, RegExp]> = [
   ["PUT", /^\/v1\/usernames\/[a-z0-9-]{3,32}$/],
   ["POST", /^\/v1\/media\/party-bundles$/],
@@ -56,7 +47,6 @@ const SUPPORTED_AUTHORIZATION_TARGETS: ReadonlyArray<readonly [string, RegExp]> 
   ["PUT", /^\/platform\/media\/avatar\/0x[0-9a-fA-F]{1,64}$/],
 ];
 
-/** The byte-exact Sui personal message required for an authenticated API mutation. */
 export function buildApiAuthorizationPayload(fields: ApiAuthorizationFields): string {
   return [
     "miso.fm API authorization v1",
@@ -80,17 +70,6 @@ export function isValidAuthorizationTarget(method: string, path: string): boolea
   );
 }
 
-/**
- * Accept only fresh timestamps in one canonical spelling.
- *
- * A plain sync utility, not `Effect`-returning, so it takes `nowMs` as an
- * explicit parameter rather than reading `Clock` itself — a caller outside
- * an Effect program (client-side validation, say) can still use it standalone.
- * `Date.now()` is only this parameter's fallback default for such a caller;
- * `parseChallenge` below (the only in-package caller, and the one Effect
- * needs to control for testing) always resolves `nowMs` from `Clock` first
- * and passes it explicitly (C item, misofm/sdks#35 verification).
- */
 export function parseFreshAuthorizationIssuedAt(input: unknown, nowMs: number = Date.now()): string | null {
   if (typeof input !== "string") return null;
   const issuedAtMs = Date.parse(input);
@@ -147,9 +126,6 @@ const parseChallenge = Effect.fn("parseChallenge")(function* (
     });
   }
 
-  // `Clock`, not `Date.now()` — deterministic and `TestClock`-controllable
-  // (C item, misofm/sdks#35 verification); `expected.nowMs` still wins when
-  // a caller supplies one explicitly.
   const nowMs = expected.nowMs ?? (yield* Clock.currentTimeMillis);
   const issuedAt = parseFreshAuthorizationIssuedAt(body.issuedAt, nowMs);
   const expiresAtMs = Date.parse(body.expiresAt);
@@ -210,7 +186,6 @@ export interface RequestAuthorizationChallengeOptions {
   nowMs?: number;
 }
 
-/** Ask Miso to verify the Enoki account and issue the exact message to sign. */
 export const requestAuthorizationChallenge = Effect.fn("requestAuthorizationChallenge")(function* (
   options: RequestAuthorizationChallengeOptions,
 ): Effect.fn.Return<AuthorizationChallenge, MisoAuthError> {
@@ -257,7 +232,6 @@ export interface CreateAuthorizationHeadersOptions extends RequestAuthorizationC
   signer: PersonalMessageSigner;
 }
 
-/** Verify the challenge locally, sign it as a Sui personal message, and produce API headers. */
 export const createAuthorizationHeaders = Effect.fn("createAuthorizationHeaders")(function* (
   options: CreateAuthorizationHeadersOptions,
 ): Effect.fn.Return<{ challenge: AuthorizationChallenge; headers: Headers }, MisoAuthError> {
@@ -294,7 +268,6 @@ export interface AuthenticatedFetchOptions extends RequestInit {
   fetch?: typeof globalThis.fetch;
 }
 
-/** Perform a protected Miso API mutation with a fresh Enoki-verified Sui signature. */
 export const authenticatedFetch = Effect.fn("authenticatedFetch")(function* (
   input: string | URL,
   options: AuthenticatedFetchOptions,

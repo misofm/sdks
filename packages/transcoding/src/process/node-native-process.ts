@@ -34,7 +34,6 @@ type Spawn = (
 
 export interface NodeNativeProcessOptions {
   readonly forceKillAfterMs?: number;
-  /** @internal Test seam; production layers always use node:child_process.spawn. */
   readonly spawn?: Spawn;
 }
 

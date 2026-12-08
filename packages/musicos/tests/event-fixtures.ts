@@ -3,9 +3,6 @@
 
 import { bcs } from "@mysten/sui/bcs";
 
-// These schemas intentionally duplicate the reviewed Move field lists locally.
-// They are independent wire-layout oracles for the generated codecs and the
-// public raw/camelCase event parsers under test.
 export const compositionPublishedWire = bcs.struct("CompositionPublishedEventFixture", {
   composition_id: bcs.Address,
   composition_admin_cap_id: bcs.Address,

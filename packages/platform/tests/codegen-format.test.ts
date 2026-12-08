@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Codegen normalisation now lives at the monorepo root (`scripts/codegen.ts`,
-// via `scripts/codegen-output.ts`), which runs against both generated trees.
-// This test only asserts the platform tree's own output stays normalised and
-// carries the addresses this SDK depends on — it derives from the same
-// `normalizeBcsAnchor` the generator itself uses rather than re-implementing
-// the formatting rule.
 import { expect, test } from "bun:test";
 import { normalizeBcsAnchor } from "../../../scripts/codegen-output.ts";
 
@@ -46,6 +40,5 @@ test("release cover bindings use the verified transitive Ori address", async () 
     expect(files.some((path) => path.includes(retiredOri))).toBeFalse();
     expect(sources).not.toContain(retiredOri);
   }
-  // The pre-split ori module is gone from every generated binding.
   expect(sources).not.toContain("::walrus_data");
 });

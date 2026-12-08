@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Share-currency provisioning on `Tx.run` (misofm/sdks#35 WP4): the two
-// submit-on-behalf single-currency transactions, batched publishing, and
-// batched initialization (including a failing batch reporting the succeeded
-// ones through `onBatch` before failing typed), all on the sui-effect
-// harness — no network, per `docs/extensions.md` §10.
-
 import { describe, expect, test } from "bun:test";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { normalizeSuiObjectId } from "@mysten/sui/utils";
@@ -32,8 +26,6 @@ const sponsor = Signer.fromKeypair(sponsorKeypair);
 const SPONSOR = sponsor.address;
 const sponsorOwner: SuiClientTypes.ObjectOwner = { $kind: "AddressOwner", AddressOwner: SPONSOR };
 
-// `initializeShareCurrency` reads the shared `0xc` Sui Coin Registry object;
-// `Tx.build` has to resolve it even though the fake never inspects its content.
 const COIN_REGISTRY_OBJECT = {
   objectId: normalizeSuiObjectId("0xc"),
   type: "0x2::coin_registry::CoinRegistry",
@@ -107,9 +99,6 @@ describe("createShareCurrency: two Tx.run's, one signer", () => {
     expect(typeof currency.gasUsed).toBe("bigint");
   });
 
-  // B9, misofm/sdks#35 verification: the publish `Tx.run` applies (gas is
-  // charged) but the effects carry no published package — this must fail
-  // typed `UnexpectedEffects` (outcome "applied"), not die.
   test("fails typed UnexpectedEffects when the publish creates no package", async () => {
     const error = await provide(
       Effect.flip(createShareCurrency({ name: "Test Share", description: "d" }, { signer })),
@@ -119,7 +108,6 @@ describe("createShareCurrency: two Tx.run's, one signer", () => {
     expect(SuiError.outcome(error)).toBe("applied");
   });
 
-  // B4, misofm/sdks#35 verification: the sponsor path on createShareCurrency.
   describe("the sponsor path (gasOwner + sponsor)", () => {
     const PKG = padded("bb1");
     const CURRENCY_ID = padded("dd1");
@@ -174,8 +162,6 @@ describe("publishShareCurrencies: batched at 5 publishes per Tx.run", () => {
     expect(packageIds).toHaveLength(6);
   });
 
-  // B9, misofm/sdks#35 verification: every batch applied (gas charged) but
-  // the total published count disagrees with what was requested.
   test("fails typed UnexpectedEffects when the published count disagrees with what was requested", async () => {
     const error = await provide(Effect.flip(publishShareCurrencies(2, { signer })), [
       FakeOutcome.succeed({ created: [{ objectId: padded("f01"), type: "package", version: 2n, outputState: "PackageWrite" }] }),
@@ -222,17 +208,11 @@ describe("initializeShareCurrencies: onBatch fires per succeeded batch, a failur
   });
 
   test("one failing batch still reports the succeeded batch through onBatch, then fails typed", async () => {
-    // INITS_PER_PTB is 10, so 11 package ids batch as [10, 1] — one call to
-    // `initializeShareCurrencies`, two `Tx.run`'s, the second of which fails.
     const okPackages = Array.from({ length: 10 }, (_, i) => padded(`e${i}`));
     const failingPackage = padded("eff");
     const reported: { packageId: string }[][] = [];
     const outcome = await provide(
       Effect.gen(function* () {
-        // The failing batch's `transportError` is retryable, so `Tx.submit`
-        // resubmits on `SubmitConfig.resubmit`'s schedule (5 attempts,
-        // exponential up to 30s, jittered) before giving up — drive the
-        // program's own clock past that instead of waiting for real time.
         const fiber = yield* Effect.forkChild(
           Effect.exit(
             initializeShareCurrencies([...okPackages, failingPackage], () => ({ name: "n", description: "d" }), {
@@ -258,14 +238,10 @@ describe("initializeShareCurrencies: onBatch fires per succeeded batch, a failur
       ],
     );
     expect(outcome._tag).toBe("Failure");
-    // The first (succeeding) batch was reported through `onBatch` before the
-    // second batch's failure surfaced — a resume needs only the failed batch.
     expect(reported).toHaveLength(1);
     expect(reported[0]).toHaveLength(10);
   });
 
-  // B9, misofm/sdks#35 verification: the init `Tx.run` applied, but the
-  // effects carry no `Currency<Share>`/`TreasuryCap<Share>` for this package.
   test("fails typed UnexpectedEffects when a package's Currency/TreasuryCap is missing from the applied effects", async () => {
     const PKG = padded("ff1");
     const error = await provide(

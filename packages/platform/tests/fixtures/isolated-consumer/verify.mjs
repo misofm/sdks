@@ -40,17 +40,11 @@ function hasExport(namespace, name) {
   return Object.prototype.hasOwnProperty.call(namespace, name);
 }
 
-// --- module load + expected-export checks -------------------------------
-
 invariant(Object.keys(musicosRoot).length > 0, "@misofm/musicos root export did not load");
 invariant(hasExport(musicosRoot, "Musicos"), "@misofm/musicos root missing the Musicos service");
 invariant(hasExport(musicosRoot, "musicos"), "@misofm/musicos root missing the musicos() registration");
 invariant(hasExport(musicosRoot, "contracts"), "@misofm/musicos root missing contracts namespace");
 
-// `musicos()` builds a `SuiClientRegistration` synchronously — no network —
-// so it is safe to call here, proving `client.$extend(musicos())` (the
-// Definition of Done's own words) resolves and shapes correctly without this
-// fixture needing a real client.
 const registration = musicosRoot.musicos();
 invariant(registration.name === "musicos", "musicos() registration name is not \"musicos\"");
 invariant(typeof registration.register === "function", "musicos() registration has no register()");
@@ -93,8 +87,6 @@ invariant(Object.keys(partyosRoot).length > 0, "@misofm/partyos root export did 
 invariant(hasExport(partyosRoot, "Partyos"), "@misofm/partyos root missing the Partyos service");
 invariant(hasExport(partyosRoot, "partyos"), "@misofm/partyos root missing the partyos() registration");
 
-// `partyos()` builds a `SuiClientRegistration` synchronously — no network —
-// the same proof `musicos()` gets above.
 const partyosRegistration = partyosRoot.partyos();
 invariant(partyosRegistration.name === "partyos", 'partyos() registration name is not "partyos"');
 invariant(typeof partyosRegistration.register === "function", "partyos() registration has no register()");
@@ -109,8 +101,6 @@ invariant(Object.keys(platformRoot).length > 0, "@misofm/platform root export di
 invariant(hasExport(platformRoot, "Miso"), "@misofm/platform root missing the Miso service");
 invariant(hasExport(platformRoot, "miso"), "@misofm/platform root missing the miso() registration");
 
-// `miso()` builds a `SuiClientRegistration` synchronously — no network —
-// the same proof `musicos()`/`partyos()` get above.
 const misoRegistration = platformRoot.miso();
 invariant(misoRegistration.name === "miso", 'miso() registration name is not "miso"');
 invariant(typeof misoRegistration.register === "function", "miso() registration has no register()");
@@ -122,10 +112,6 @@ invariant(hasExport(platformContracts, "share"), "platform contracts missing sha
 invariant(hasExport(platformContracts, "pay"), "platform contracts missing pay input");
 invariant(hasExport(platformContracts, "platformLink"), "platform contracts missing platform_link input");
 
-// Public barrel codecs and the public registry must agree on representative
-// rich fields. These values are deliberately built through the barrel (the
-// fixture has no deep source imports) and include wide quantities and byte
-// vectors that used to be pruned or narrowed.
 const eventId = `0x${"11".repeat(32)}`;
 const descriptionBytes = platformContracts.releaseDescription.ReleaseDescriptionSetEvent.serialize({
   release_id: eventId,
@@ -179,8 +165,6 @@ invariant(hasExport(platformParty, "makeMisoParty"), "@misofm/platform/party mis
 invariant(Object.keys(platformErrors).length > 0, "@misofm/platform/errors export did not load");
 invariant(hasExport(platformErrors, "RecordSalesUnavailableError"), "@misofm/platform/errors missing RecordSalesUnavailableError");
 
-// Raw wildcard subpath: a deep module and a nested `deps/*` module that are
-// NOT reachable through the curated `./contracts` barrel.
 invariant(Object.keys(recordModule).length > 0, "@misofm/platform/contracts/record/record did not load");
 invariant(hasExport(recordModule, "Record"), "raw contracts/record/record missing Record");
 invariant(typeof recordModule.Record.parse === "function", "Record BCS codec missing parse()");
@@ -207,14 +191,6 @@ invariant(
 invariant(Object.keys(transcodingErrors).length > 0, "@misofm/transcoding/errors export did not load");
 invariant(hasExport(transcodingErrors, "ProcessExitError"), "@misofm/transcoding/errors missing ProcessExitError");
 
-// --- dependency identity: package manager agnostic -----------------------
-//
-// Walks every `node_modules` directory reachable from this consumer (real
-// directories only — a symlinked directory is left alone rather than walked
-// into again, which keeps this terminating regardless of whether the
-// package manager hoists, nests, or symlinks). Works the same whether the
-// consumer was installed with npm, bun, or pnpm.
-
 function collectNodeModulesDirs(root) {
   const found = [];
   function walk(dir) {
@@ -225,7 +201,7 @@ function collectNodeModulesDirs(root) {
       return;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue; // skips symlinks too (isDirectory() is false for them)
+      if (!entry.isDirectory()) continue;
       const full = join(dir, entry.name);
       if (entry.name === "node_modules") {
         found.push(full);
@@ -263,27 +239,10 @@ function assertSingleInstance(packageName) {
 
 assertSingleInstance("@mysten/sui");
 
-// Every `@misofm/*` package peers on exactly one `effect`; two copies would
-// give the shared `SuiClient`/`SuiGraphQL` Context.Service tags (and every
-// Schema.TaggedError class) distinct identities across package boundaries,
-// silently breaking `Effect.provide`/`Effect.catchTag` for a consumer that
-// composes programs from more than one `@misofm/*` package.
 assertSingleInstance("effect");
 
-// `@mysten/bcs` is a peer of partyos, musicos and platform (not a bundled
-// dependency). The runtime codecs come through `@mysten/sui/bcs`; the peer is
-// type-only (the generated declarations `import type {} from "@mysten/bcs"`),
-// so one installed copy keeps the `BcsType` types in the packed `.d.ts` files
-// identical to the ones `@mysten/sui` exposes.
 assertSingleInstance("@mysten/bcs");
 
-// A consumer that ends up resolving two copies of the same `@misofm/*`
-// package (e.g. because one package pins another at a version distinct from
-// the workspace's) gets two distinct class identities for the same name, so
-// `instanceof` checks and BCS codecs passed across the package boundary fail
-// silently. Discovered from the fixture's own `node_modules/@misofm/*`
-// rather than hard-coded, so this check covers whatever this fixture's
-// `package.json` currently installs.
 const misofmScopeDir = join(consumerRoot, "node_modules", "@misofm");
 const installedMisofmPackages = readdirSync(misofmScopeDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())

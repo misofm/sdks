@@ -24,7 +24,6 @@ const io = (subject: string, message: string) =>
     message,
   });
 
-/** Explicitly removes only a validated prepared plaintext checkpoint. */
 export const cleanupPreparedTranscode = (
   prepared: PreparedTranscode,
 ): Effect.Effect<void, InvalidRequestError | WorkspaceIoError> =>
@@ -46,8 +45,6 @@ export const cleanupPreparedTranscode = (
           await assertNoSymlinkComponentsPromise(prepared.rootPath);
         } catch (error) {
           if (error instanceof WorkspaceIoError) {
-            // The strict component checker intentionally hides OS details, so
-            // establish idempotence through the canonical parent below.
             await assertNoSymlinkComponentsPromise(dirname(prepared.rootPath));
             try {
               await lstat(prepared.rootPath);
@@ -124,7 +121,6 @@ export const cleanupPreparedTranscode = (
     }),
   );
 
-/** Explicitly removes only a canonical verified transcode generation directory. */
 export const cleanupTranscodeArtifact = (
   artifact: TranscodeArtifact,
 ): Effect.Effect<void, InvalidRequestError | WorkspaceIoError> =>

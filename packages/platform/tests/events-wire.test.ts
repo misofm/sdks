@@ -1,11 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Independent wire fixtures for every canonical platform decoder.
-//
-// The inventory below is maintained from the reviewed Move event ABI. It does
-// not import generated codecs or derive field order from the codec under test.
-
 import { expect, test } from "bun:test";
 import { bcs } from "@mysten/sui/bcs";
 import { platformEventParsers } from "../src/events.ts";
@@ -17,9 +12,6 @@ type WireToken =
 type WireField = readonly [name: string, type: WireToken];
 type WireFixture = { readonly path: string; readonly name: string; readonly fields: readonly WireField[] };
 
-// Keep this nested layout independent from the generated recording_master
-// dependency codecs. MasterSetEvent embeds audio::Audio, whose v1 payload
-// stores a bare, unencrypted Walrus blob ID.
 const wireAudio = bcs.struct("Audio", {
   format: bcs.string(),
   channels: bcs.u8(),
@@ -1260,8 +1252,6 @@ for (const [eventIndex, fixture] of EVENT_WIRE_FIXTURES.entries()) {
     const expected = Object.fromEntries(fixture.fields.map(([field, type], fieldIndex) => [field, valueFor(type, eventIndex, fieldIndex)]));
     const bytes = schemaFor(fixture.name, fixture.fields).serialize(expected).toBytes();
     if (fixture.name === "ReleaseTrackCoverArtSetEvent" || fixture.name === "ReleaseTrackCoverArtUnsetEvent") {
-      // Keep the independent flat wire fixture: nesting the album snapshot
-      // changes the decoded JSON shape, while preserving every BCS byte.
       const album: Record<string, unknown> = {};
       for (const field of Object.keys(expected)) {
         if (!field.startsWith("album_")) continue;

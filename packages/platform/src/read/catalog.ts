@@ -1,14 +1,5 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-//
-// Catalog reads: pressings, releases, covers, credits, tracklists, and the
-// Discover shelf. Everything here is PUBLIC — no address is involved and no two
-// callers get different answers, which is what makes this layer edge-cacheable.
-//
-// The composition of these reads is the point. A pressing page used to cost the
-// browser five sequential round-trips to the chain (pressing → release → cover →
-// credits → recordings); the same work happens once here, inside one datacenter,
-// and every subsequent visitor is served from cache.
 
 import { Effect, Result } from "effect";
 import {
@@ -89,11 +80,6 @@ import type {
   WorkState,
 } from "./types.ts";
 
-/**
- * Builds `Musicos.layer({ deployment: { packageId } })`, provides it, and
- * hands back the effect it wraps — see `../catalog.ts`'s `withMusicos` for
- * the same idiom (kept file-local; see `docs/CONVERSION-STATUS.md`).
- */
 function withMusicos<A, E>(
   packageId: string,
   effect: (musicos: MusicosService) => Effect.Effect<A, E, Sui>,
@@ -104,21 +90,12 @@ function withMusicos<A, E>(
   }).pipe(Effect.provide(Musicos.layer({ deployment: { packageId } })));
 }
 
-// ── Cover references ──────────────────────────────────────────────────────────────
-
 function toCover(view: ReleaseCoverView | null): Cover | null {
   if (!view) return null;
   const image = (ref: CoverImageRef): CoverImage => ({ kind: ref.kind, blobId: u256ToB64Url(ref.blobId) });
   return { still: image(view.still), animated: view.animated ? image(view.animated) : null };
 }
 
-// ── Currency ─────────────────────────────────────────────────────────────────
-
-/**
- * Symbol + decimals for a coin type. FakeUsd (the testnet dollar) is 6dp; SUI is
- * 9dp; anything else falls back to its module name at 9dp, which is the Sui
- * default and the honest guess for a coin we have no table entry for.
- */
 export function currencyInfo(type: string | null): Currency {
   if (!type) return { type: null, symbol: "COIN", decimals: 9 };
   if (/::fakeusd::/i.test(type))
@@ -130,8 +107,6 @@ export function currencyInfo(type: string | null): Currency {
     decimals: 9,
   };
 }
-
-// ── Projections ──────────────────────────────────────────────────────────────
 
 function toPressingView(pressing: ContractPressing): PressingView {
   return {
@@ -167,7 +142,6 @@ function toSaleView(
   return { pressing: toPressingView(pressing), listing: toListingView(listing) };
 }
 
-/** One permanent pressing, projected to the JSON-safe read boundary. */
 export const getPressingView = Effect.fn("getPressingView")(function* (
   pressingId: string,
   config: MisoConfig,
@@ -177,7 +151,6 @@ export const getPressingView = Effect.fn("getPressingView")(function* (
   return pressing ? toPressingView(pressing) : null;
 });
 
-/** One currency-specific listing derived from its permanent pressing. */
 export const getListingView = Effect.fn("getListingView")(function* (
   pressingId: string,
   currencyType: string,
@@ -203,14 +176,12 @@ function toCredits(credits: readonly CreditView[] | null): Credit[] {
   }));
 }
 
-/** The release's PRIMARY credits, in chain order — a release's artist line. */
 export function primaryArtistNames(credits: Credit[]): string[] {
   return credits
     .filter((c) => c.roles.includes("Primary"))
     .map((c) => c.displayName);
 }
 
-/** Complete master payloads plus normalized base64url attachment IDs. */
 export interface TrackAudio {
   masters?: Partial<Record<string, RecordingMasterView>>;
   masterBlobIds?: Partial<Record<string, string>>;
@@ -218,10 +189,6 @@ export interface TrackAudio {
   engineSessions?: Partial<Record<string, TrackEngineSession>>;
 }
 
-/**
- * Number the protocol's flat tracklist. Display grouping such as discs belongs
- * to metadata extensions and can be layered onto this projection later.
- */
 export function toTracks(
   release: Release,
   audio: TrackAudio,
@@ -263,7 +230,6 @@ export function toTracks(
   }));
 }
 
-/** Re-key a soft per-recording read of decimal `u256` ids to base64url. */
 function b64UrlByRecording(
   ids: Partial<Record<string, string>>,
 ): Partial<Record<string, string>> {
@@ -281,9 +247,6 @@ function toTrackEngineSession(view: RecordingEngineSessionView): TrackEngineSess
   };
 }
 
-// ── Cover ────────────────────────────────────────────────────────────────────
-
-/** A release's cover from the configured `release_cover_art` package. */
 export const readReleaseCover = Effect.fn("readReleaseCover")(function* (
   releaseId: string,
   config: MisoConfig,
@@ -305,11 +268,6 @@ export interface ReleaseResources {
   description?: string | null;
 }
 
-/**
- * A release plus selected derived resources in one heterogeneous chunked
- * `sui.getObjects`. Every extension id is deterministic, so separate object
- * calls only add network round trips without discovering anything new.
- */
 export const getReleaseResources = Effect.fn("getReleaseResources")(function* (
   releaseId: string,
   config: MisoConfig,
@@ -383,17 +341,6 @@ export const getReleaseResources = Effect.fn("getReleaseResources")(function* (
   };
 });
 
-// ── Release ──────────────────────────────────────────────────────────────────
-
-/**
- * A release with its cover, credits, and resolved tracklist.
- *
- * Identity (the release object) is HARD — a failure here is a failed read.
- * Decoration (cover, credits) is SOFT: a release with no cover extension set is a
- * normal state, not a broken page, so those reads swallow their errors. That
- * split keeps a half-configured
- * release renderable.
- */
 export type ReleaseInclude = "trackCredits";
 
 export interface GetReleaseOptions {
@@ -499,11 +446,6 @@ const getTrackCreditsForRecordingIds = Effect.fn("getTrackCreditsForRecordingIds
   );
 });
 
-/**
- * Per-track credits for a release, keyed by recording id. A track with no credits
- * set maps to an empty entry rather than being absent, so a caller can tell
- * "nothing credited" from "no such track".
- */
 export const getTrackCredits = Effect.fn("getTrackCredits")(function* (
   releaseId: string,
   config: MisoConfig,
@@ -517,9 +459,6 @@ export const getTrackCredits = Effect.fn("getTrackCredits")(function* (
   return yield* getTrackCreditsForRecordingIds(recordingIds, config);
 });
 
-// ── Pressing ─────────────────────────────────────────────────────────────────
-
-/** Everything a Pressing page renders. `null` when no such Pressing exists. */
 export const getPressingDetail = Effect.fn("getPressingDetail")(function* (
   pressingId: string,
   config: MisoConfig,
@@ -535,11 +474,6 @@ export const getPressingDetail = Effect.fn("getPressingDetail")(function* (
   return { pressing, release };
 });
 
-/**
- * A Pressing page plus one currency-specific Listing. Unlike `getSaleDetail`,
- * this starts from a Pressing id, which is the durable route and Party-feature
- * reference exposed to users.
- */
 export const getPressingSaleDetail = Effect.fn("getPressingSaleDetail")(function* (
   pressingId: string,
   currencyType: string,
@@ -561,11 +495,6 @@ export const getPressingSaleDetail = Effect.fn("getPressingSaleDetail")(function
   return { sale: { pressing, listing }, release };
 });
 
-/**
- * The confirmation preview behind "paste a pressing id to pin it". Verifies the
- * object really is a `Pressing` before spending reads on it — a release id or a
- * record id pasted by mistake must come back as `null`, not as a half-built card.
- */
 export const getPressingPreview = Effect.fn("getPressingPreview")(function* (
   pressingId: string,
   config: MisoConfig,
@@ -591,11 +520,6 @@ export const getPressingPreview = Effect.fn("getPressingPreview")(function* (
   };
 });
 
-/**
- * Everything a currency-specific buy page renders. The Listing is derived from
- * the release's Pressing and the requested currency, never found through mutable
- * lookup state.
- */
 export const getSaleDetail = Effect.fn("getSaleDetail")(function* (
   releaseId: string,
   edition: number,
@@ -620,13 +544,6 @@ export const getSaleDetail = Effect.fn("getSaleDetail")(function* (
   return { sale: toSaleView(sale.pressing, sale.listing), release };
 });
 
-// ── Discover ─────────────────────────────────────────────────────────────────
-
-/**
- * The records currently on sale.
- *
- * Configured by release + edition + currency: both addresses are deterministic.
- */
 export const getDiscoverShelf = Effect.fn("getDiscoverShelf")(function* (
   config: MisoConfig,
 ): Effect.fn.Return<
@@ -684,14 +601,6 @@ export const getDiscoverShelf = Effect.fn("getDiscoverShelf")(function* (
   });
 });
 
-// ── Record → release ─────────────────────────────────────────────────────────
-
-/**
- * A record's parent release. Fresh `Record` objects expose `release_id`.
- *
- * This answer is IMMUTABLE for the life of the record, which is what lets the
- * endpoint in front of it cache for a year.
- */
 export type RecordAlbumInclude = "release" | "trackCredits";
 
 export interface GetRecordAlbumOptions {

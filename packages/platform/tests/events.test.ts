@@ -1,11 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Covers `platformEventParsers` — the extension and generic-primitive event
-// decoders that used to live on the pre-split protocol package's combined `eventParsers`
-// before the musicos/platform split (issue misofm/sdks#26). Core object-model
-// event decoding (`eventParsers.core`) is tested in `@misofm/musicos` itself.
-
 import { expect, test } from "bun:test";
 import { bcs } from "@mysten/sui/bcs";
 import { platformEventParsers } from "../src/events.ts";

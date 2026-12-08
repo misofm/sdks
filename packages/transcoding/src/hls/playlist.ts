@@ -43,7 +43,6 @@ export const parsePlaintextMediaPlaylist = (
     : source.split("\n");
   if (lines[0] !== "#EXTM3U") throw new TypeError("missing EXTM3U header");
 
-  // An independent parser must accept the playlist before stricter v1 checks.
   const parser = new Parser();
   parser.push(source);
   parser.end();

@@ -89,7 +89,6 @@ export const initializeWorkspace = (
         : io(workspacePath, "Workspace initialization failed"),
   });
 
-/** Removes only abandoned atomic-write and staging names while the caller holds the workspace lock. */
 export const cleanupWorkspaceTemporaries = (
   workspacePath: string,
 ): Effect.Effect<void, InvalidRequestError | WorkspaceIoError> =>

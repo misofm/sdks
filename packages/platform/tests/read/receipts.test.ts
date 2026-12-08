@@ -275,11 +275,6 @@ describe("Record Shop sale receipts", () => {
     };
     const result = await Effect.runPromise(
       Effect.gen(function* () {
-        // The fullnode does not have this transaction (pruned) — a
-        // scripted "not found" `getTransaction` outcome is what
-        // `sui.core.waitForTransaction` serves it as, driving the same
-        // fallback-to-indexer path the predecessor's thrown "pruned"
-        // Error did.
         yield* SuiTest.scriptGetTransaction([{ _tag: "notFound" }]);
         return yield* getPurchaseReceipt("digest", IDS.record, config);
       }).pipe(

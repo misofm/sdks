@@ -1,16 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Rewrites every exact `@mysten/sui` development pin in the workspace to one
-// version, so CI can run the object-model SDKs' typecheck and tests against
-// another release inside the packages' declared peer range (`^2.29.0`). It
-// only edits package.json files; follow it with a plain `bun install`. The
-// lockfile is not meant to be committed after this.
-//
-//   bun scripts/use-sui-version.ts 2.30.0
-//
-// Tests that assert the installed version read it from MISO_SUI_VERSION.
-
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 

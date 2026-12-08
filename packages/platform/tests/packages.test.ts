@@ -1,11 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Covers `MisoPlatformPackageBindings` / `misoPlatformPackages` — the
-// extensions/primitives/party package-bound generated calls that used to live
-// on the pre-split protocol package's combined `MisoPackageBindings` before the
-// musicos/platform split (issue misofm/sdks#26).
-
 import { expect, test } from "bun:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { misoPlatformPackages } from "../src/packages.ts";
@@ -37,7 +32,6 @@ test("audio calls use the verified package and hide reference-returning getters"
   expect(packages.bcs.primitives.audio.Audio).toBeDefined();
 });
 
-/** A full, canonical, pairwise-distinct platform deployment for binding tests. */
 const FULL_DEPLOYMENT: MisoPlatformDeployment = {
   ...base,
   packages: {
@@ -73,7 +67,6 @@ const FULL_DEPLOYMENT: MisoPlatformDeployment = {
     partyRoles: id(28),
     partySocial: id(29),
     partyTags: id(30),
-    // The two shared dependency packages must repeat `packages.*` exactly.
     countryCode: id(14),
     languageCode: id(15),
   },

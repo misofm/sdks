@@ -1,29 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Single-PTB publisher for a whole release graph: creates every composition and
-// recording, derives the release id ON-CHAIN
-// (so recordings need not be shared first), builds the tracks/release,
-// then shares everything and transfers the admin caps — all in ONE transaction.
-//
-// Share currencies must already be published + initialized (their Currency objects
-// shared on-chain); their ids/types are passed in. Ordering is load-bearing:
-//   1. composition::new → recording::new(&comp)  (borrow-before-share)
-//   2. release::derive_target_release_id(<recording::id results>) →
-//      track::new(cap, &rec, derivedId, split) → release::new(registry, …)
-//   3. publish (share) comps + recs + release, disperse supply, transfer caps
-// Steps 1–2 borrow the works; step 3 consumes them into share_object.
-//
-// Release tracks come in two shapes (see TrackNode): recordings created in THIS
-// PTB, and existing recordings authorized by their admin cap.
-//
-// This is the whole-graph orchestration half of the opinionated publish flow —
-// it composes `@misofm/musicos`'s bare `composition`/`recording`/`track`/
-// `release` core call bindings with its
-// own `disperseShares`/`finalizeRelease` helpers into one PTB. Royalty pools are
-// installed later through an admin-cap Vault plugin; the retired raw-cap helper
-// is intentionally not used here.
-
 import { Transaction, type TransactionObjectArgument } from "@mysten/sui/transactions";
 import type { Recipe } from "@unconfirmed/sui-effect";
 import { contracts } from "@misofm/musicos";
@@ -46,7 +23,6 @@ interface RecordingNodeBase {
   shareType: string;
   shareCurrencyId: string;
   shareTreasuryCapId: string;
-  /** The parent composition's share type. */
   compositionShareType: string;
   shareRecipients: ShareRecipient[];
 }
@@ -55,17 +31,11 @@ type RecordingParent =
   | { readonly parentCompositionIndex?: never; readonly parentCompositionId: string };
 export type RecordingNode = RecordingNodeBase & RecordingParent & AdminCustodyInput;
 
-/** A track whose recording is created in THIS PTB. */
 export interface FreshTrackNode {
-  /** Index into `recordings[]`. */
   recordingIndex: number;
   splitBps: number;
 }
 
-/**
- * A track over an EXISTING recording, authorized by its admin cap held by the
- * sender. This can coexist with recordings created in this PTB.
- */
 interface CapTrackNodeBase {
   recordingId: string;
   recordingShareType: string;
@@ -86,10 +56,8 @@ function requiredAt<T>(items: readonly T[], index: number, description: string):
 
 interface ReleaseNodeBase {
   title: string;
-  /** u256 nonce as a decimal string (deterministic release id). */
   nonce: string;
   releaseRegistryId: string;
-  /** The ordered tracklist. Display grouping (discs/sides) is extension data. */
   tracks: TrackNode[];
 }
 export type ReleaseNode = ReleaseNodeBase & AdminCustodyInput;
@@ -108,11 +76,9 @@ interface Parts {
   balance: TransactionObjectArgument;
 }
 
-/** Builds the entire graph in a single transaction (see file header for ordering). */
 export function publishReleaseGraph(params: PublishReleaseGraphParams): Recipe {
   const { misoPackageId: pkg, minatoPackageId } = params;
   return (tx) => {
-    // ── 1) Create every composition, then every recording (borrow-before-share) ──
     const comps: Parts[] = params.compositions.map((c) => {
       const r = tx.add(
         composition._new({
@@ -150,7 +116,6 @@ export function publishReleaseGraph(params: PublishReleaseGraphParams): Recipe {
       return parts;
     });
 
-    // ── 2) Release: derive the id on-chain, then tracks → release ──────────
     if (params.release) {
       const rel = params.release;
       const ordered = rel.tracks;
@@ -169,8 +134,6 @@ export function publishReleaseGraph(params: PublishReleaseGraphParams): Recipe {
         ),
       });
       const splitVec = tx.makeMoveVec({ type: "u64", elements: ordered.map((t) => tx.pure.u64(t.splitBps)) });
-      // This returns an ID value (not an object); pass the result straight to
-      // `track::new` so every track consents to this exact release target.
       const releaseId = tx.moveCall({
         target: `${pkg}::release::derive_target_release_id`,
         arguments: [tx.object(rel.releaseRegistryId), idVec, splitVec, tx.pure.u256(BigInt(rel.nonce))],
@@ -203,7 +166,6 @@ export function publishReleaseGraph(params: PublishReleaseGraphParams): Recipe {
       finalizeRelease(tx, { ...releaseParts, adminCustody: custodyOf(rel), misoPackageId: pkg });
     }
 
-    // ── 3) Share every work, disperse its supply, transfer admin caps ──
     params.compositions.forEach((c, i) => {
       const parts = requiredAt(comps, i, "composition");
       disperseShares(tx, minatoPackageId, c.shareType, parts.balance, c.shareRecipients);

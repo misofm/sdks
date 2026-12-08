@@ -1,17 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Capability custody, raw-cap Action, and safe crank-plugin transaction builders.
- *
- * A direct admin cap remains supported for existing works. New work should give
- * the owner a `VaultAdminCap<AdminCap>` and keep the raw admin cap inside the
- * shared Vault. Every authorized call borrows and returns the raw cap inside
- * one helper; borrowed capabilities are never exposed to application code.
- * Party wallet and routed-stake operations remain Actions because their useful
- * results must stay under the caller's control.
- */
-
 import type { BcsType } from "@mysten/sui/bcs";
 import type {
   Transaction,
@@ -28,11 +17,8 @@ import * as recordingRoyaltyPoolPlugin from "./contracts/recording_royalty_pool_
 import * as releaseRevenueDistributorPlugin from "./contracts/release_revenue_distributor_plugin/release_revenue_distributor_plugin.ts";
 import * as routedStake from "./contracts/routed_stake/routed_stake.ts";
 
-/** A legacy work whose raw protocol admin cap is still address-owned. */
-/** An object id resolved lazily when a transaction thunk is applied. */
 export type ObjectInput = string | TransactionObjectArgument;
 
-/** The framework singleton read by `balance::settled_funds_value`. */
 export const SUI_ACCUMULATOR_ROOT_OBJECT_ID = "0xacc";
 
 function object(tx: Transaction, value: ObjectInput): TransactionObjectArgument {
@@ -44,17 +30,14 @@ export interface DirectAdminCapAuthority {
   readonly adminCap: ObjectInput;
 }
 
-/** A work whose protocol admin cap is custodied by a shared Vault. */
 export interface VaultAdminCapAuthority {
   readonly kind: "vault";
   readonly vault: ObjectInput;
   readonly vaultAdminCap: ObjectInput;
-  /** Fully-qualified protocol cap type, e.g. `0x…::release::ReleaseAdminCap`. */
   readonly capType: string;
   readonly vaultPackageId: string;
 }
 
-/** Explicit compatibility boundary for protocol mutations. */
 export type AdminCapAuthority =
   | DirectAdminCapAuthority
   | VaultAdminCapAuthority;
@@ -81,18 +64,6 @@ export function vaultAdminCap(
   return { kind: "vault", ...authority };
 }
 
-/**
- * Lend an authority's raw protocol cap to `use` for the scope of this PTB.
- *
- * The vault branch deliberately encloses `use` between `borrow_as_admin` and
- * `put_back`; callers cannot accidentally leave a non-drop `Borrow` receipt in
- * the transaction. The direct branch preserves compatibility with pre-vault
- * work without silently treating it as protected custody.
- */
-/**
- * A Move call whose argument list contains exactly one temporarily lent cap.
- * No callback receives that cap, so it cannot escape past `put_back`.
- */
 export interface AdminCapMoveCall {
   readonly target: string;
   readonly typeArguments?: string[];
@@ -100,10 +71,6 @@ export interface AdminCapMoveCall {
   readonly adminCapIndex: number;
 }
 
-/**
- * Invoke one cap-authorized Move call without exposing a borrowed cap to JS.
- * The returned PTB result belongs to `call.target`, never to the Vault borrow.
- */
 export function invokeWithAdminCap(
   tx: Transaction,
   authority: AdminCapAuthority,
@@ -148,22 +115,17 @@ export function invokeWithAdminCap(
 }
 
 export interface CustodyNewAdminCapParams {
-  /** The freshly-created raw protocol cap, consumed into the Vault. */
   readonly adminCap: TransactionObjectArgument;
-  /** Shared singleton from which canonical Vault IDs are derived. */
   readonly vaultRegistry: ObjectInput;
   readonly capType: string;
   readonly vaultPackageId: string;
-  /** Recipient of the only owner-held authority: VaultAdminCap. */
   readonly owner: string | TransactionArgument;
-  /** Optional installation/configuration while the new Vault is still owned. */
   readonly configure?: (
     vaultObject: TransactionObjectArgument,
     vaultAdminCapObject: TransactionObjectArgument,
   ) => void;
 }
 
-/** Where a newly-created raw protocol cap ends up after its work is published. */
 export type AdminCapCustody =
   | { readonly kind: "direct"; readonly owner: string | TransactionArgument }
   | {
@@ -175,7 +137,6 @@ export type AdminCapCustody =
       readonly configure?: CustodyNewAdminCapParams["configure"];
     };
 
-/** Explicitly transfer a new cap or custody it before the PTB finishes. */
 export function disposeNewAdminCap(
   tx: Transaction,
   adminCap: TransactionObjectArgument,
@@ -195,7 +156,6 @@ export function disposeNewAdminCap(
   });
 }
 
-/** Withdraw the raw capability while leaving its canonical Vault shell intact. */
 export function withdrawVaultCapability(
   tx: Transaction,
   params: {
@@ -212,7 +172,6 @@ export function withdrawVaultCapability(
   }));
 }
 
-/** Restore the one exact capability permanently assigned to a Vault. */
 export function restoreVaultCapability(
   tx: Transaction,
   params: {
@@ -234,7 +193,6 @@ export function restoreVaultCapability(
   }));
 }
 
-/** Transfer the `key + store` VaultAdminCap to its next owner. */
 export function transferVaultAdminCap(
   tx: Transaction,
   params: {
@@ -247,10 +205,6 @@ export function transferVaultAdminCap(
   tx.transferObjects([object(tx, params.vaultAdminCap)], params.owner);
 }
 
-/**
- * Custody a freshly-created raw admin cap, optionally configure it, share the
- * Vault, then transfer only the VaultAdminCap to its owner.
- */
 export function custodyNewAdminCap(
   tx: Transaction,
   params: CustodyNewAdminCapParams,
@@ -282,13 +236,11 @@ export function custodyNewAdminCap(
 
 export interface VaultIdParams {
   readonly vaultRegistryId: string;
-  /** The custodied capability ID, never the VaultAdminCap ID. */
   readonly vaultedCapId: string;
   readonly capType: string;
   readonly vaultPackageId: string;
 }
 
-/** Derive the canonical Vault ID without an RPC lookup. */
 export function deriveVaultId(params: VaultIdParams): string {
   const keyType = normalizeStructTag(
     `${params.vaultPackageId}::vault::VaultKey<${params.capType}>`,
@@ -300,7 +252,6 @@ export function deriveVaultId(params: VaultIdParams): string {
   );
 }
 
-/** Derive the canonical VaultAdminCap ID from its Vault ID. */
 export function deriveVaultAdminCapId(
   vaultId: string,
   vaultPackageId: string,
@@ -319,7 +270,6 @@ export interface CompositionRoyaltyPoolPluginParams {
   readonly pluginPackageId: string;
 }
 
-/** Install the composition royalty-pool plugin; its witness stays internal. */
 export function installCompositionRoyaltyPoolPlugin(
   tx: Transaction,
   params: CompositionRoyaltyPoolPluginParams,
@@ -352,11 +302,9 @@ export interface NewCompositionRoyaltyPoolParams {
   readonly actionPackageId: string;
   readonly currencyType: string;
   readonly compositionShareType: string;
-  /** Verified fixed-supply ownership currency, not the payout currency. */
   readonly shareCurrency: TransactionObjectArgument;
 }
 
-/** Create the canonical pool without sharing it so callers can configure fresh stakes first. */
 export function newCompositionRoyaltyPool(
   tx: Transaction,
   params: NewCompositionRoyaltyPoolParams,
@@ -378,13 +326,10 @@ export interface CompositionRoyaltyPoolCrankParams {
   readonly pluginPackageId: string;
 }
 
-/** JSON-safe input for an on-chain u64. Numbers are rejected to prevent rounding. */
 export type U64Input = bigint | string | number;
 
-/** An exact scalar or the result of an earlier PTB command returning `u64`. */
 export type U64Argument = U64Input | TransactionArgument;
 
-/** Validate an SDK scalar before serializing it as a Move u64. */
 export function asU64(name: string, value: U64Input): bigint {
   if (typeof value === "number" && (!Number.isSafeInteger(value) || value < 0)) {
     throw new Error(`${name}: number must be a non-negative safe integer; use bigint or decimal string`);
@@ -410,7 +355,6 @@ function asU64Argument(tx: Transaction, name: string, value: U64Argument): Trans
   return value;
 }
 
-/** Read the commit-settled accumulator balance for an address inside this PTB. */
 export function settledFundsValue(
   tx: Transaction,
   params: {
@@ -431,22 +375,12 @@ export function settledFundsValue(
   });
 }
 
-/**
- * Fixed permissionless crank: redeem the Composition's whole commit-settled
- * accumulator snapshot into its canonical pool. The plugin takes the
- * framework `AccumulatorRoot` and no amount; a zero snapshot or a pool with no
- * registered stake is an on-chain no-op, so several of these can share one
- * PTB without one already-cranked item aborting the batch.
- */
 export function redeemAllAndDepositCompositionRoyaltyPool(
   tx: Transaction,
   params: CompositionRoyaltyPoolCrankParams & {
     readonly accumulatorRoot?: ObjectInput;
   },
 ): void {
-  // The generated binding resolves the chain-wide accumulator root itself and
-  // does not accept one. Call the target directly to keep honoring an explicit
-  // `accumulatorRoot` (a test fixture root) while the on-chain shape is unchanged.
   tx.moveCall({
     target: `${params.pluginPackageId}::composition_royalty_pool_plugin::redeem_all_and_deposit`,
     typeArguments: [params.compositionShareType, params.currencyType],
@@ -459,7 +393,6 @@ export function redeemAllAndDepositCompositionRoyaltyPool(
   });
 }
 
-/** Convenience form of the fixed Composition crank for a known Composition object ID. */
 export function settleCompositionRoyaltyPool(
   tx: Transaction,
   params: Omit<CompositionRoyaltyPoolCrankParams, "composition"> & {
@@ -473,7 +406,6 @@ export function settleCompositionRoyaltyPool(
   });
 }
 
-/** Permissionless crank: receive selected Composition-owned coins into the pool. */
 export function receiveCompositionRoyaltyPool(
   tx: Transaction,
   params: CompositionRoyaltyPoolCrankParams & { readonly coins: readonly ReceivingObjectRef[] },
@@ -520,7 +452,6 @@ export interface PartyWalletFundsParams {
   readonly actionPackageId: string;
 }
 
-/** Receive selected Party-owned coins and return their merged Balance. */
 export function receivePartyWalletBalance(
   tx: Transaction,
   params: PartyWalletFundsParams & { readonly coins: readonly ReceivingObjectRef[] },
@@ -533,7 +464,6 @@ export function receivePartyWalletBalance(
   });
 }
 
-/** Redeem an exact Party accumulator amount and return its Balance. */
 export function redeemPartyWalletBalance(
   tx: Transaction,
   params: PartyWalletFundsParams & { readonly value: U64Argument },
@@ -546,7 +476,6 @@ export function redeemPartyWalletBalance(
   });
 }
 
-/** Redeem exactly the framework-reported settled Party funds. */
 export function settlePartyWalletBalance(
   tx: Transaction,
   params: Omit<PartyWalletFundsParams, "party"> & {
@@ -586,11 +515,9 @@ export interface NewRecordingRoyaltyPoolParams {
   readonly currencyType: string;
   readonly recordingShareType: string;
   readonly compositionShareType: string;
-  /** Verified fixed-supply ownership currency, not the payout currency. */
   readonly shareCurrency: TransactionObjectArgument;
 }
 
-/** Create the canonical pool without sharing it so callers can configure fresh stakes first. */
 export function newRecordingRoyaltyPool(
   tx: Transaction,
   params: NewRecordingRoyaltyPoolParams,
@@ -617,20 +544,12 @@ export interface RecordingRoyaltyPoolCrankParams {
   readonly pluginPackageId: string;
 }
 
-/**
- * Fixed permissionless crank: redeem the Recording's whole commit-settled
- * accumulator snapshot into its canonical pool. The plugin takes the
- * framework `AccumulatorRoot` and no amount; a zero snapshot or a pool with no
- * registered stake is an on-chain no-op, so several of these can share one
- * PTB without one already-cranked item aborting the batch.
- */
 export function redeemAllAndDepositRecordingRoyaltyPool(
   tx: Transaction,
   params: RecordingRoyaltyPoolCrankParams & {
     readonly accumulatorRoot?: ObjectInput;
   },
 ): void {
-  // See `redeemAllAndDepositCompositionRoyaltyPool` for why this is a direct call.
   tx.moveCall({
     target: `${params.pluginPackageId}::recording_royalty_pool_plugin::redeem_all_and_deposit`,
     typeArguments: [
@@ -647,7 +566,6 @@ export function redeemAllAndDepositRecordingRoyaltyPool(
   });
 }
 
-/** Convenience form of the fixed Recording crank for a known Recording object ID. */
 export function settleRecordingRoyaltyPool(
   tx: Transaction,
   params: Omit<RecordingRoyaltyPoolCrankParams, "recording"> & {
@@ -661,7 +579,6 @@ export function settleRecordingRoyaltyPool(
   });
 }
 
-/** Permissionless crank: receive selected Recording-owned coins into the pool. */
 export function receiveRecordingRoyaltyPool(
   tx: Transaction,
   params: RecordingRoyaltyPoolCrankParams & { readonly coins: readonly ReceivingObjectRef[] },
@@ -709,7 +626,6 @@ export function uninstallReleaseRevenueDistributorPlugin(
   tx.add(releaseRevenueDistributorPlugin.uninstall({ package: params.pluginPackageId, arguments: [params.vault, params.vaultAdminCap] }));
 }
 
-/** Fixed permissionless crank: redeem the commit-settled Release balance. */
 export function redeemAllAndDistributeReleaseRevenue(
   tx: Transaction,
   params: Omit<ReleaseRevenueDistributorPluginParams, "vaultAdminCap"> & {
@@ -718,9 +634,6 @@ export function redeemAllAndDistributeReleaseRevenue(
     readonly accumulatorRoot?: ObjectInput;
   },
 ): void {
-  // The generated binding resolves the chain-wide accumulator root itself, so it
-  // no longer accepts one. Call the target directly to keep honoring an explicit
-  // `accumulatorRoot` (a test fixture root) while the on-chain shape is unchanged.
   tx.moveCall({
     target: `${params.pluginPackageId}::release_revenue_distributor_plugin::redeem_all_and_distribute`,
     typeArguments: [params.currencyType],
@@ -732,7 +645,6 @@ export function redeemAllAndDistributeReleaseRevenue(
   });
 }
 
-/** Convenience form of the fixed crank for a known Release object ID. */
 export function settleAndDistributeReleaseRevenue(
   tx: Transaction,
   params: Omit<ReleaseRevenueDistributorPluginParams, "vaultAdminCap"> & {
@@ -747,7 +659,6 @@ export function settleAndDistributeReleaseRevenue(
   });
 }
 
-/** Permissionless crank: receive release-owned coins and route them by track BPS. */
 export function receiveAndDistributeReleaseRevenue(
   tx: Transaction,
   params: Omit<ReleaseRevenueDistributorPluginParams, "vaultAdminCap"> & {
@@ -805,7 +716,6 @@ export interface ManageCompositionRoutedStakeParams
   readonly currencyType: string;
 }
 
-/** Register the routed stake with the matching Recording royalty pool. */
 export function registerCompositionRoutedStake(
   tx: Transaction,
   params: ManageCompositionRoutedStakeParams,
@@ -818,7 +728,6 @@ export function registerCompositionRoutedStake(
   });
 }
 
-/** Share a configured routed stake so anyone can sweep its rewards to the parent pool. */
 export function shareRoutedStake(
   tx: Transaction,
   params: {
@@ -835,7 +744,6 @@ export function shareRoutedStake(
   }));
 }
 
-/** Unregister a routed stake after pending rewards have been swept. */
 export function unregisterCompositionRoutedStake(
   tx: Transaction,
   params: ManageCompositionRoutedStakeParams,
@@ -848,7 +756,6 @@ export function unregisterCompositionRoutedStake(
   });
 }
 
-/** Unstake and return the routed principal for caller-selected composition. */
 export function unstakeCompositionRoutedStake(
   tx: Transaction,
   params: Omit<ManageCompositionRoutedStakeParams, "recording" | "royaltyPool" | "currencyType">,
@@ -861,7 +768,6 @@ export function unstakeCompositionRoutedStake(
   });
 }
 
-/** Refill an empty routed stake with caller-supplied Recording shares. */
 export function restakeCompositionRoutedStake(
   tx: Transaction,
   params: Omit<ManageCompositionRoutedStakeParams, "recording" | "royaltyPool" | "currencyType"> & {
@@ -876,12 +782,10 @@ export function restakeCompositionRoutedStake(
   });
 }
 
-/** Permissionlessly sweep a routed stake's accrued rewards into its parent pool. */
 export function sweepRoutedStake(
   tx: Transaction,
   params: {
     readonly routedStake: ObjectInput;
-    /** The pool where the wrapped stake accrues rewards. */
     readonly stakePool: ObjectInput;
     readonly parentId: string;
     readonly royaltyPool: ObjectInput;
@@ -898,17 +802,14 @@ export function sweepRoutedStake(
   }));
 }
 
-/** Parse a VaultAdminCap whose phantom capability does not affect BCS layout. */
 export function parseVaultAdminCap(content: Uint8Array) {
   return vault.VaultAdminCap.parse(content);
 }
 
-/** Parse lifecycle events whose phantom type parameters do not affect BCS. */
 export function parseVaultCreatedEvent(content: Uint8Array) {
   return vault.VaultCreatedEvent.parse(content);
 }
 
-/** Parse the release-distribution summary event into JSON-safe quantities. */
 export function parseReleaseRevenueDistributedEvent(content: Uint8Array) {
   const event = releaseRevenueDistributor.ReleaseRevenueDistributedEvent.parse(
     content,
@@ -922,7 +823,6 @@ export function parseReleaseRevenueDistributedEvent(content: Uint8Array) {
   };
 }
 
-/** Parse one per-track routing event, retaining its u64 values as strings. */
 export function parseReleaseTrackRevenueDistributedEvent(content: Uint8Array) {
   const event = releaseRevenueDistributor.ReleaseTrackRevenueDistributedEvent.parse(content);
   return {
@@ -936,13 +836,6 @@ export function parseReleaseTrackRevenueDistributedEvent(content: Uint8Array) {
   };
 }
 
-/**
- * A caller-held handle to a shared `Vault<Cap>`: the vault's id and this cap's
- * own id. There is no separate `Vault` BCS struct to decode — the vault
- * itself is a UID-only shared object whose state lives entirely in dynamic
- * fields, so `VaultAdminCap` is the addressable domain value for vault
- * custody.
- */
 export class VaultAdminCap extends Schema.Class<VaultAdminCap>("@misofm/platform/VaultAdminCap")({
   id: Schema.String,
   vaultId: Schema.String,
@@ -952,7 +845,6 @@ function mapVaultAdminCap(id: string, parsed: ReturnType<typeof vault.VaultAdmin
   return { id, vaultId: parsed.vault_id };
 }
 
-/** Read and BCS-parse an owner-held VaultAdminCap, or `null` when no such object exists. */
 export const getVaultAdminCap = Effect.fn("getVaultAdminCap")(function* (
   vaultAdminCapId: string,
   expected: { readonly vaultPackageId: string; readonly capType: string },
@@ -969,27 +861,16 @@ export const getVaultAdminCap = Effect.fn("getVaultAdminCap")(function* (
   return new VaultAdminCap(mapVaultAdminCap(vaultAdminCapId, parsed));
 });
 
-/**
- * Build a `vector<Receiving<Coin<Currency>>>` for receive-and-* plugin calls.
- * The caller supplies only object ids; recipient/ownership checks still happen
- * on chain when `hikida::receive_balance` opens each receiving object.
- */
 export interface ReceivingObjectRef {
   readonly objectId: string;
   readonly version: string | number;
   readonly digest: string;
 }
 
-/** Resolve owned coins to the exact references required by a Receiving input. */
 export const resolveReceivingCoins = Effect.fn("resolveReceivingCoins")(function* (
   coinIds: readonly string[],
 ): Effect.fn.Return<ReceivingObjectRef[], BatchItemError | TransportError, Sui> {
   const sui = yield* Sui;
-  // `getObjectsStrict`: every id must resolve, same "hard read" idiom
-  // `getSale` uses — a coin the caller named to receive but that the node
-  // cannot produce is a typed `BatchItemError`, not a hand-rolled defect
-  // from a raw `sui.core.getObjects` per-item `Error | null` check (B9,
-  // misofm/sdks#35 verification).
   const objects = yield* sui.getObjectsStrict(coinIds.map((id) => ObjectId.make(id)));
   return objects.map((object) => ({ objectId: object.id, version: String(object.version), digest: object.digest }));
 });
@@ -1005,5 +886,4 @@ export function receivingCoins(
   });
 }
 
-/** Type-only helper for consumers that supply a generated admin-cap BCS type. */
 export type VaultCapBcs<Cap extends BcsType<unknown>> = Cap;

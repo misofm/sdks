@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Covers `src/royalty.ts` — the generic royalty-pool / stake / routed-stake
-// derive helpers and PTB builders that used to live on the pre-split protocol package
-// before the musicos/platform split (issue misofm/sdks#26). Vault-gated crank
-// operations (composition/recording royalty pool plugins, routed-stake
-// Actions) are covered by `vault.test.ts`.
-
 import { expect, test } from "bun:test";
 import { Transaction } from "@mysten/sui/transactions";
 import {
@@ -86,8 +80,6 @@ test("royalty stake and claim helpers compose in one PTB, preserving by-value re
     "pool::claim_rewards",
   ]);
   expect(reward).toEqual({ $kind: "Result", Result: 2 });
-  // `stake::new` returns exactly one `Stake`; its Result is borrowed by the
-  // registration call in the same PTB, leaving no address round-trip.
   const registerCall = moveCalls(tx)[1]!;
   expect(registerCall.argCount).toBe(2);
 });

@@ -1,12 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Musicos's own layer-selection logic: `layerConfig` reading a real
-// `ConfigProvider`, and `layer()`'s default (no `options.deployment`) branch
-// failing typed when the client's network has no bundled manifest. No
-// network — `layerTest` (real `Sui` over the in-memory `SuiCore`) is the
-// `Sui` these layers build over.
-
 import { describe, expect, test } from "bun:test";
 import { ConfigProvider, Effect, Exit, Layer, Option, Cause } from "effect";
 import { KNOWN_CHAIN_IDS } from "@unconfirmed/sui-effect";
@@ -42,8 +36,6 @@ describe("Musicos.layerConfig", () => {
         ),
       ),
     );
-    // The bundled testnet manifest exists, so this succeeds without needing
-    // the environment variable at all.
     expect(exit._tag).toBe("Success");
   });
 });

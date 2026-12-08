@@ -1,20 +1,6 @@
 // Copyright (c) Miso Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// GraphQL type-discovery reads: resolving a share type to the work object
-// that carries it, which the Core API cannot express (a type filter needs
-// either every type parameter or none — see the comments below). Kept on
-// `sui-effect`'s bare `SuiGraphQL` tag rather than folded into the `Musicos`
-// service, per the amendment to misofm/sdks#34 after scoping: `Musicos.layer`
-// requires only `Sui`, and these three reads are the package's only callers
-// of GraphQL, so they stay standalone `Effect<A, E, Sui | SuiGraphQL>`
-// functions a consumer composes in.
-//
-// Everything else this module used to hold — the single-object Core reads —
-// is now `Musicos` service members (`src/Musicos.ts`). `extractTypeParam(s2)`
-// stays here re-exported from `./type-params.ts`, because platform still
-// imports it from this subpath.
-
 import { graphql } from "@mysten/sui/graphql/schema";
 import { Effect, Option } from "effect";
 import {
@@ -37,23 +23,9 @@ export { extractTypeParam, extractTypeParams2 } from "./type-params.ts";
 /** @deprecated Kept for platform's own event codecs; see `./events.ts`. */
 export type { BcsParser } from "./events.ts";
 
-/**
- * `GraphQLUnavailable` lets through, not folded into `TransportError`: under
- * `SuiGraphQL.layerUnavailable` every call rejects with the same
- * `GraphQLUnavailable` instance, and a caller that wants to tell "no endpoint
- * configured" apart from "the endpoint answered badly" needs to see the
- * real tag rather than have it stand behind `cause`.
- */
 const graphqlError = (method: string) => (cause: unknown): GraphQLUnavailable | TransportError =>
   cause instanceof GraphQLUnavailable ? cause : TransportError.fromUnknown(method, cause);
 
-/**
- * `extractTypeParams2` throws on a repr with only one top-level type
- * parameter. A live object whose type does not match the deployed Recording
- * ABI is not this read's problem to fail on — skip it — but skip it the same
- * way everywhere this file does the skipping, rather than one call site
- * swallowing the throw and another letting it become a defect.
- */
 function tryRecordingShareType(repr: string): string | undefined {
   try {
     return extractTypeParams2(repr)[0];
@@ -61,10 +33,6 @@ function tryRecordingShareType(repr: string): string | undefined {
     return undefined;
   }
 }
-
-// ============================================================================
-// GraphQL discovery queries
-// ============================================================================
 
 const AddressesByTypeQuery = graphql(`
   query AddressesByType($type: String!) {
@@ -96,16 +64,6 @@ interface WorkAddressConnection {
   pageInfo?: { hasNextPage: boolean; endCursor: string | null };
 }
 
-/**
- * Resolve many work share types in one GraphQL request.
- *
- * Compositions can be queried by their exact one-parameter type. Recordings
- * carry both RecordingShare and CompositionShare, while an admin cap only
- * exposes the first, so one bare Recording scan is shared by every requested
- * recording type and filtered client-side.
- *
- * Fails with: `GraphQLUnavailable`, `TransportError`.
- */
 export const getWorkAddressesByShareTypes = Effect.fn("Musicos.getWorkAddressesByShareTypes")(function* (
   shareTypes: WorkShareTypes,
   packageId: string,
@@ -212,7 +170,6 @@ export const getWorkAddressesByShareTypes = Effect.fn("Musicos.getWorkAddressesB
   return out;
 });
 
-/** Returns the first object address of a fully-qualified type, or `Option.none()`. Fails with: `GraphQLUnavailable`, `TransportError`. */
 const firstAddressOfType = Effect.fn("Musicos.firstAddressOfType")(function* (
   type: string,
 ): Effect.fn.Return<Option.Option<string>, GraphQLUnavailable | TransportError, SuiGraphQL> {
@@ -222,9 +179,6 @@ const firstAddressOfType = Effect.fn("Musicos.firstAddressOfType")(function* (
     catch: graphqlError("musicos.firstAddressOfType"),
   });
   if (result.errors?.length) {
-    // A GraphQL-level error is not evidence the type does not exist — it is
-    // a transport-tier problem (a bad query, a server error) that must not
-    // read as "no address found".
     return yield* TransportError.fromUnknown(
       "musicos.firstAddressOfType",
       new AggregateError(result.errors.map((error) => new Error(error.message)), "Type address lookup failed"),
@@ -233,17 +187,6 @@ const firstAddressOfType = Effect.fn("Musicos.firstAddressOfType")(function* (
   return Option.fromNullishOr(result.data?.objects?.nodes?.[0]?.address);
 });
 
-/**
- * Address of the `Recording` whose FIRST type parameter is `shareType`, or
- * `Option.none()`. Fails with: `GraphQLUnavailable`, `TransportError`.
- *
- * `Recording<RecordingShare, CompositionShare>` takes two parameters and a
- * type filter must supply all of them or none, so filtering by
- * `Recording<${shareType}>` matches nothing. Callers generally know only the
- * recording's own share type, so this filters by bare type name and matches
- * the first parameter client-side. A recording's share currency is unique to
- * it, so the match is unambiguous.
- */
 const addressOfRecordingWithShareType = Effect.fn("Musicos.addressOfRecordingWithShareType")(function* (
   packageId: string,
   shareType: string,
@@ -265,8 +208,6 @@ const addressOfRecordingWithShareType = Effect.fn("Musicos.addressOfRecordingWit
       catch: graphqlError("musicos.addressOfRecordingWithShareType"),
     });
     if (result.errors?.length) {
-      // Same rule as `getWorkAddressesByShareTypes` and `firstAddressOfType`:
-      // a GraphQL-level error is a transport problem, not "no match found".
       return yield* TransportError.fromUnknown(
         "musicos.addressOfRecordingWithShareType",
         new AggregateError(result.errors.map((error) => new Error(error.message)), "Recording address lookup failed"),
@@ -291,7 +232,6 @@ const addressOfRecordingWithShareType = Effect.fn("Musicos.addressOfRecordingWit
   return Option.none();
 });
 
-/** Fetches a composition by its share type (GraphQL discovery + `Sui` read). Fails with: `musicos/WorkNotFound` (no composition carries `shareType`), `GraphQLUnavailable`, `TransportError` (also `ObjectNotFound`, `ObjectDeleted`, `ObjectUnavailable`, `DecodeError` from the follow-up read). */
 export const getCompositionByShareType = Effect.fn("Musicos.getCompositionByShareType")(function* (
   shareType: string,
   packageId: string,
@@ -309,7 +249,6 @@ export const getCompositionByShareType = Effect.fn("Musicos.getCompositionByShar
   return object.content;
 });
 
-/** Fetches a recording by its own (`RecordingShare`) share type. Fails with: `musicos/WorkNotFound` (no recording carries `shareType`), `GraphQLUnavailable`, `TransportError` (also `ObjectNotFound`, `ObjectDeleted`, `ObjectUnavailable`, `DecodeError` from the follow-up read). */
 export const getRecordingByShareType = Effect.fn("Musicos.getRecordingByShareType")(function* (
   shareType: string,
   packageId: string,
